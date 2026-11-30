@@ -295,7 +295,7 @@
 
   RECIPES.push({
     id: 'friedrice',
-    meta: { cat: 'Malaio', tipo: 'Arroz e grãos', ativo: 20, pas: 0, main: ['Arroz'], eq: 'Kadai ou wok', minOpts: { minimal: '1' } },
+    meta: { cat: 'Chinese', tipo: 'Arroz e grãos', ativo: 20, pas: 0, main: ['Arroz'], eq: 'Kadai ou wok', minOpts: { minimal: '1' } },
     title: 'Fried rice com adicionais e variações',
     menuDesc: 'De 1 a 12 porções: arroz frito com frango, ovo ou camarão, e variações chinesa, malaia, indiana e tailandesa.',
     lede: 'Arroz frito em fogo alto, com cinco ingredientes fundamentais e adicionais à sua escolha. Marque frango, ovo ou camarão (ou nenhum) e, se quiser, monte uma variação conhecida. Base por porção: 150 g de arroz cozido e frio, 5 ml de óleo e 5 g de molho de soja.',
