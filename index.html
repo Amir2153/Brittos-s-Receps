@@ -458,6 +458,19 @@ tr.is-off td:not(.k) { opacity: 0.6; }
 tr.is-off .nm { text-decoration: line-through; }
 tr.is-off .offnote { color: var(--crit); text-decoration: none; }
 
+/* ===== v04: quantidades editáveis ===== */
+.qbtn { font: inherit; font-weight: 700; font-size: 1.0625rem; font-variant-numeric: tabular-nums; color: inherit; background: transparent; border: 0; border-bottom: 1px dashed var(--muted); border-radius: 0; padding: 4px 0; min-height: 36px; cursor: pointer; }
+.qbtn:hover { border-bottom-color: var(--accent); }
+.qwrap { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 4px; }
+.q-chg .qbtn { color: var(--crit); border-bottom-color: var(--crit); }
+.qarr { color: var(--crit); font-weight: 700; font-size: 0.875rem; }
+.qinput { width: 6ch; font: inherit; font-weight: 700; font-size: 1.0625rem; text-align: right; font-variant-numeric: tabular-nums; color: var(--ink); background: var(--surface); border: 2px solid var(--accent); border-radius: 8px; padding: 4px 6px; min-height: 40px; }
+.qu { color: var(--muted); font-size: 0.875rem; margin-left: 4px; }
+.qreset { font: inherit; font-size: 0.8125rem; font-weight: 600; min-height: 32px; padding: 2px 8px; margin-top: 4px; border-radius: 999px; border: 1px solid var(--crit); background: transparent; color: var(--crit); cursor: pointer; }
+td.k, th.k { width: 34px; }
+.cbx { width: 34px; }
+.qtools { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: flex-start; }
+.qnote { font-size: 0.8125rem; color: var(--muted); }
 </style>
 </head>
 <body>
@@ -547,7 +560,7 @@ function stateOf(r) {
     ((r.nutri && r.nutri.options) || []).forEach(o => { nopts[o.id] = o.def; });
     const xs = {};
     ((r.extras && r.extras.def) || []).forEach(id => { xs[id] = true; });
-    S[r.id] = { amount: r.amount.def, opts, nopts, xs, skip: {}, eat: (r.nutri && r.nutri.defaultEat) || 50, done: new Set(), timers: {}, durs: {} };
+    S[r.id] = { amount: r.amount.def, opts, nopts, xs, skip: {}, ov: {}, edit: null, eat: (r.nutri && r.nutri.defaultEat) || 50, done: new Set(), timers: {}, durs: {} };
   }
   return S[r.id];
 }
@@ -661,6 +674,15 @@ function buildView(r) {
 
 function wireView(r, el) {
   const a = r.amount;
+  el.addEventListener('mousedown', e => { if ($('.qinput', el) && e.target.closest('[data-role="qedit"],[data-role="qreset"],[data-role="qresetall"]')) e.preventDefault(); });
+  el.addEventListener('keydown', e => {
+    if (!e.target.classList || !e.target.classList.contains('qinput')) return;
+    if (e.key === 'Enter') { e.preventDefault(); commitEdit(r, el); renderRecipe(r); }
+    else if (e.key === 'Escape') { stateOf(r).edit = null; renderRecipe(r); }
+  });
+  el.addEventListener('focusout', e => {
+    if (e.target.classList && e.target.classList.contains('qinput') && stateOf(r).edit) { commitEdit(r, el); renderRecipe(r); }
+  });
   el.addEventListener('click', e => {
     const b = e.target.closest('[data-role]');
     if (!b || b.tagName === 'SELECT' || b.tagName === 'INPUT') return;
@@ -677,6 +699,9 @@ function wireView(r, el) {
       renderRecipe(r);
     }
     else if (role === 'skip') { st.skip[b.dataset.id] = !st.skip[b.dataset.id]; renderRecipe(r); }
+    else if (role === 'qedit') { commitEdit(r, el); st.edit = decodeURIComponent(b.dataset.k); renderRecipe(r); }
+    else if (role === 'qreset') { st.edit = null; if (st.ov) delete st.ov[decodeURIComponent(b.dataset.k)]; renderRecipe(r); }
+    else if (role === 'qresetall') { st.edit = null; st.ov = {}; renderRecipe(r); }
     else if (role === 'eatminus') setEat(r, st.eat - 10);
     else if (role === 'eatplus') setEat(r, st.eat + 10);
     else if (role === 'chip') setEat(r, Number(b.dataset.g));
@@ -707,6 +732,7 @@ function wireView(r, el) {
 function setAmount(r, v) {
   const st = stateOf(r), a = r.amount;
   st.amount = Math.min(a.max, Math.max(a.min, v));
+  st.ov = {}; st.edit = null;
   renderRecipe(r);
 }
 function setEat(r, v) {
@@ -716,24 +742,78 @@ function setEat(r, v) {
   renderNutri(r);
 }
 
+/* ---- v04: quantidades editáveis ---- */
+function parseQ(s) {
+  const m = /^\s*([\d.]+(?:,\d+)?)\s*(.*?)\s*$/.exec(String(s == null ? '' : s));
+  if (!m) return null;
+  const n = Number(m[1].replace(/\./g, '').replace(',', '.'));
+  return isFinite(n) ? { n, u: m[2] } : null;
+}
+function fmtQ(n) { const r = Math.round(n * 10) / 10; return Number.isInteger(r) ? nf0.format(r) : nf1.format(r); }
+function qtxt(n, u) { return fmtQ(n) + ' ' + (u === 'ovos' && Math.round(n * 10) / 10 === 1 ? 'ovo' : u); }
+/* devolve { k, orig, cur, u, changed } ou null se a linha não é editável */
+function rowQ(r, st, native) {
+  if (r.off || r.noedit) return null;
+  const k = r.id || r.name, ov = st.ov || {};
+  let orig, u = r.u || r.unit || 'g', pv = null;
+  if (r.orig != null) orig = r.orig;
+  else if (r.v != null && r.vs == null) orig = r.v;
+  else { pv = parseQ(r.vs); if (!pv) return null; orig = pv.n; u = pv.u; }
+  if (!(orig > 0)) return null;
+  const cur = native ? (r.num != null ? r.num : orig) : (ov[k] != null && isFinite(ov[k]) ? Number(ov[k]) : orig);
+  return { k, orig, cur, u, changed: Math.abs(cur - orig) > 1e-9 };
+}
+function commitEdit(r, el) {
+  const st = stateOf(r), inp = $('.qinput', el);
+  if (!inp) { st.edit = null; return; }
+  const k = decodeURIComponent(inp.dataset.k);
+  st.edit = null;
+  const raw = inp.value.trim().replace(/\s/g, '').replace(',', '.');
+  const n = raw === '' ? NaN : Number(raw);
+  if (isFinite(n) && n >= 0 && n <= 100000) { st.ov = st.ov || {}; st.ov[k] = n; }
+}
+
 /* ---- Desenho ---- */
-function tableHTML(c) {
+function tableHTML(c, st, rec) {
+  st = st || {}; const native = !!(rec && rec.ovNative);
   const multi = c.lots > 1;
   const hasKey = c.rows.some(r => r.key);
-  const cell = (v, r, h) => '<td class="q"><strong>' + (r || (gfmt(v) + ' g')) + '</strong>' + (h ? '<span class="sub">' + h + '</span>' : '') + '</td>';
+  let anyChg = false;
+  const cell = (v, r, h, cls) => '<td class="q' + (cls ? ' ' + cls : '') + '"><strong>' + (r || (gfmt(v) + ' g')) + '</strong>' + (h ? '<span class="sub">' + h + '</span>' : '') + '</td>';
   const head = '<tr>' + (hasKey ? '<th class="k">Usar</th>' : '') + '<th>Ingrediente</th><th class="q">' + (multi ? 'Total' : 'Quantidade') + '</th>' + (multi ? '<th class="q">Por lote</th>' : '') + '</tr>';
   const body = c.rows.map(r => {
     const u = r.unit || 'g', off = !!r.off;
-    const tot = off ? '—' : (r.vs || (gfmt(r.v) + ' ' + u)), lot = off ? '—' : (r.ps || (gfmt(r.p) + ' ' + u));
+    let tot = off ? '—' : (r.vs || (gfmt(r.v) + ' ' + u)), lot = off ? '—' : (r.ps || (gfmt(r.p) + ' ' + u));
+    const q = rowQ(r, st, native), enc = q ? encodeURIComponent(q.k) : '';
+    let hint = multi || off ? '' : r.h, lotHint = off ? '' : r.h, totCell;
+    if (q && q.changed) {
+      anyChg = true;
+      if (!native) {
+        tot = qtxt(q.cur, q.u);
+        const lp = r.p != null ? r.p : (parseQ(r.ps) || {}).n;
+        lot = lp != null ? qtxt(lp * q.cur / q.orig, q.u) : lot;
+        hint = ''; lotHint = '';
+      }
+    }
+    if (q && st.edit === q.k) {
+      totCell = '<td class="q"><span class="qwrap"><input class="qinput" type="text" inputmode="decimal" data-k="' + enc + '" value="' + String(Math.round(q.cur * 10) / 10).replace('.', ',') + '" aria-label="Quantidade de ' + (r.label || r.name) + '"><span class="qu">' + q.u + '</span></span></td>';
+    } else if (q) {
+      const chg = q.changed;
+      totCell = '<td class="q' + (chg ? ' q-chg' : '') + '"><span class="qwrap"><button type="button" class="qbtn" data-role="qedit" data-k="' + enc + '" aria-label="Editar quantidade de ' + (r.label || r.name) + '">' + tot + '</button>' +
+        (chg ? '<span class="qarr" aria-hidden="true">' + (q.cur > q.orig ? '▲' : '▼') + '</span>' : '') + '</span>' +
+        (chg ? '<span class="sub qorig">original: ' + qtxt(q.orig, q.u) + '</span><button type="button" class="qreset" data-role="qreset" data-k="' + enc + '">Reset</button>' : (hint ? '<span class="sub">' + hint + '</span>' : '')) + '</td>';
+    } else totCell = cell(0, tot, hint);
     const kc = hasKey ? '<td class="k">' + (r.key ? '<button type="button" class="cbx" role="checkbox" aria-checked="' + (!off) + '" data-role="skip" data-id="' + r.id + '" aria-label="Usar ' + (r.label || r.name) + '"><span class="box"></span></button>' : '') + '</td>' : '';
     const badge = r.key ? '<span class="badge badge-key">Fundamental</span>' : (r.tag ? '<span class="badge badge-add">' + r.tag + '</span>' : '');
     const sub = off ? (r.offNote ? '<span class="sub offnote">' + r.offNote + '</span>' : '') : (r.sub ? '<span class="sub">' + r.sub + '</span>' : '');
     return '<tr' + (off ? ' class="is-off"' : '') + '>' + kc + '<td><span class="nm">' + r.name + '</span>' + sub + badge + '</td>' +
-      cell(0, tot, multi || off ? '' : r.h) + (multi ? cell(0, lot, off ? '' : r.h) : '') + '</tr>';
+      totCell + (multi ? cell(0, lot, lotHint, q && q.changed ? 'q-chg' : '') : '') + '</tr>';
   }).join('');
   const tr = c.totalRow;
   const foot = tr ? '<tr class="total">' + (hasKey ? '<td class="k"></td>' : '') + '<td>' + tr.name + '</td><td class="q">' + nf0.format(tr.v) + ' g</td>' + (multi ? '<td class="q">' + nf0.format(tr.p) + ' g</td>' : '') + '</tr>' : '';
-  return '<table><thead>' + head + '</thead><tbody>' + body + foot + '</tbody></table>';
+  const tools = anyChg ? '<div class="qtools"><button type="button" class="qreset" data-role="qresetall">Restaurar todas as quantidades</button>' +
+    (native ? '' : '<p class="qnote">Neste cartão a edição muda só a tabela. Passos e informação nutricional seguem a receita original.</p>') + '</div>' : '';
+  return '<table><thead>' + head + '</thead><tbody>' + body + foot + '</tbody></table>' + tools;
 }
 function verdictHTML(v) {
   if (!v) return '';
@@ -765,8 +845,9 @@ function renderRecipe(r) {
   syncExtras(r, el, st);
   $('[data-x="tiles"]', el).innerHTML = c.tiles.map(t => '<div class="tile"><div class="k">' + t.k + '</div><div class="v">' + t.v + '</div><div class="s">' + t.s + '</div></div>').join('');
   $('[data-x="verdict"]', el).innerHTML = (c.verdicts || (c.verdict ? [c.verdict] : [])).map(verdictHTML).join('');
-  $('[data-x="tnote"]', el).textContent = c.tableNote || '';
-  $('[data-x="table"]', el).innerHTML = tableHTML(c);
+  $('[data-x="tnote"]', el).textContent = (c.tableNote ? c.tableNote + ' ' : '') + 'Toque numa quantidade para editar.';
+  $('[data-x="table"]', el).innerHTML = tableHTML(c, st, r);
+  const qi = $('.qinput', el); if (qi) { qi.focus(); qi.select(); }
   $('[data-x="steps"]', el).innerHTML = c.steps.map((s, i) => stepHTML(r, s, i)).join('');
   Object.keys(st.durs).forEach(id => paintTimer(r, id));
   renderNutri(r, c);
@@ -881,7 +962,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '3.1';
+const VERSION = '3.2';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());

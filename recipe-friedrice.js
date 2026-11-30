@@ -105,19 +105,26 @@
     const on = id => !!xs[id];
     const q = per => Math.max(1, Math.round(per * P));
     const R = RICE[o.rice] || RICE.jasmim, pan = CAP[o.pan] ? o.pan : 'wok', soyK = SOY[o.soy] ? o.soy : 'std';
-    const x = {};
-    x.rice = use('rice') ? COOKED_PER * P : 0;
+    /* base = quantidades da receita; x = base com as edições do usuário (st.ov, por id), se houver */
+    const ov = st.ov || {};
+    const b0 = {};
+    b0.rice = use('rice') ? COOKED_PER * P : 0;
+    b0.oilMl = use('oil') ? q(OIL_ML) : 0;
+    b0.garlic = use('garlic') ? q(5) : 0;
+    b0.scallion = use('scallion') ? q(15) : 0;
+    b0.soy = use('soy') ? q(SOY[soyK]) : 0;
+    b0.salt = use('soy') ? 0 : q(SALT_SUB);
+    X.forEach(e => { b0[e.id] = on(e.id) ? (e.id === 'ovo' ? P * EGG_G : q(e.per)) : 0; });
+    b0.eggs = on('ovo') ? P : 0;
+    const x = Object.assign({}, b0);
+    Object.keys(ov).forEach(k => {
+      const vk = k === 'oil' ? 'oilMl' : k, v = Number(ov[k]);
+      if (!(vk in b0) || !(b0[vk] > 0) || !isFinite(v) || v < 0) return;
+      if (vk === 'ovo') { x.eggs = v; x.ovo = v * EGG_G; } else x[vk] = v;
+    });
     x.dry = Math.round(x.rice / R.yield);
     x.rwater = x.rice - x.dry;
-    x.oilMl = use('oil') ? q(OIL_ML) : 0;
     x.oil = x.oilMl * OIL_DENS;
-    x.garlic = use('garlic') ? q(5) : 0;
-    x.scallion = use('scallion') ? q(15) : 0;
-    x.soy = use('soy') ? q(SOY[soyK]) : 0;
-    x.salt = use('soy') ? 0 : q(SALT_SUB);
-    X.forEach(e => { x[e.id] = on(e.id) ? (e.id === 'ovo' ? P * EGG_G : q(e.per)) : 0; });
-    x.eggs = on('ovo') ? P : 0;
-
     const parts = [
       { id: 'rice', label: 'arroz', g: x.dry, y: 0.95, moist: 12, n: Object.assign({}, RICE_MICRO, R.n) },
       { id: 'rwater', label: '', g: x.rwater, y: 0.95, moist: 100 },
@@ -131,7 +138,7 @@
 
     const solid = x.rice + x.scallion + x.garlic + X.reduce((s, e) => s + (['vinagre', 'limao'].indexOf(e.id) < 0 ? x[e.id] : 0), 0);
     const lots = Math.max(1, Math.ceil(solid / CAP[pan]));
-    return { o, P, R, x, xs, skip, use, on, pan, soyK, parts, cooked, perP: cooked / P, solid, lots, perLot: solid / lots };
+    return { o, P, R, x, b0, xs, skip, use, on, pan, soyK, parts, cooked, perP: cooked / P, solid, lots, perLot: solid / lots };
   }
 
   function mixOf(c) {
@@ -144,26 +151,26 @@
     const pl = v => nf0.format(Math.max(1, Math.round(v / L))) + ' g';
     const b = v => (multi ? v / L : v);
     const out = [];
-    const key = (id, name, sub, tot, fmtT, fmtP, h) => {
+    const key = (id, name, sub, tot, fmtT, fmtP, h, orig, u) => {
       const off = !c.use(id);
-      out.push({ id, key: true, name, label: name, sub, off, offNote: 'removido da receita', vs: fmtT(tot), ps: fmtP(tot), h: h || '' });
+      out.push({ id, key: true, name, label: name, sub, off, offNote: 'removido da receita', vs: fmtT(tot), ps: fmtP(tot), h: h || '', orig, num: tot, u });
     };
     key('rice', 'Arroz cozido e frio (chawal)', 'de véspera, da geladeira, grãos soltos', x.rice, gs, pl,
-      '≈ ' + nf0.format(Math.round(b(x.dry))) + ' g de arroz cru');
+      '≈ ' + nf0.format(Math.round(b(x.dry))) + ' g de arroz cru', c.b0.rice, 'g');
     key('oil', 'Óleo vegetal (tel)', 'neutro, sem ghee nem manteiga', x.oilMl, v => nf0.format(v) + ' ml', v => nf0.format(Math.max(1, Math.round(v / L))) + ' ml',
-      '≈ ' + spoon(b(x.oilMl) / 5, 'colher de chá', 'colheres de chá'));
-    key('garlic', 'Alho (lahsun)', 'picadinho', x.garlic, gs, pl, '≈ ' + nf0.format(Math.max(1, Math.round(b(x.garlic) / 4))) + (Math.round(b(x.garlic) / 4) > 1 ? ' dentes' : ' dente'));
-    key('scallion', 'Cebolinha (hara pyaz)', 'branco com o alho, verde no fim', x.scallion, gs, pl, '≈ ' + nf0.format(Math.max(1, Math.round(b(x.scallion) / 15))) + (Math.round(b(x.scallion) / 15) > 1 ? ' talos' : ' talo'));
-    key('soy', 'Molho de soja (soya sauce)', 'é o único sal do prato', x.soy, gs, pl, '≈ ' + spoon(b(x.soy) / 6, 'colher de chá', 'colheres de chá'));
-    if (x.salt > 0) out.push({ id: 'salt', name: 'Sal (namak)', tag: 'no lugar do molho de soja', sub: '', vs: gs(x.salt), ps: pl(x.salt), h: '≈ ' + spoon(b(x.salt) / 6, 'colher de chá', 'colheres de chá') });
+      '≈ ' + spoon(b(x.oilMl) / 5, 'colher de chá', 'colheres de chá'), c.b0.oilMl, 'ml');
+    key('garlic', 'Alho (lahsun)', 'picadinho', x.garlic, gs, pl, '≈ ' + nf0.format(Math.max(1, Math.round(b(x.garlic) / 4))) + (Math.round(b(x.garlic) / 4) > 1 ? ' dentes' : ' dente'), c.b0.garlic, 'g');
+    key('scallion', 'Cebolinha (hara pyaz)', 'branco com o alho, verde no fim', x.scallion, gs, pl, '≈ ' + nf0.format(Math.max(1, Math.round(b(x.scallion) / 15))) + (Math.round(b(x.scallion) / 15) > 1 ? ' talos' : ' talo'), c.b0.scallion, 'g');
+    key('soy', 'Molho de soja (soya sauce)', 'é o único sal do prato', x.soy, gs, pl, '≈ ' + spoon(b(x.soy) / 6, 'colher de chá', 'colheres de chá'), c.b0.soy, 'g');
+    if (x.salt > 0) out.push({ id: 'salt', orig: c.b0.salt, num: x.salt, u: 'g', name: 'Sal (namak)', tag: 'no lugar do molho de soja', sub: '', vs: gs(x.salt), ps: pl(x.salt), h: '≈ ' + spoon(b(x.salt) / 6, 'colher de chá', 'colheres de chá') });
     X.forEach(e => {
       if (!x[e.id]) return;
       if (e.id === 'ovo') {
-        out.push({ name: e.name, sub: e.sub, tag: 'adicional', vs: nf0.format(x.eggs) + (x.eggs === 1 ? ' ovo' : ' ovos'),
+        out.push({ id: e.id, orig: c.b0.eggs, num: x.eggs, u: 'ovos', name: e.name, sub: e.sub, tag: 'adicional', vs: fmtQ(x.eggs) + (x.eggs === 1 ? ' ovo' : ' ovos'),
           ps: nf1.format(x.eggs / L).replace(',0', '') + ' ovos', h: '≈ ' + gs(b(x.ovo)) });
         return;
       }
-      out.push({ name: e.name, sub: e.sub, tag: 'adicional', vs: gs(x[e.id]), ps: pl(x[e.id]) });
+      out.push({ id: e.id, orig: c.b0[e.id], num: x[e.id], u: 'g', name: e.name, sub: e.sub, tag: 'adicional', vs: gs(x[e.id]), ps: pl(x[e.id]) });
     });
     return out;
   }
@@ -237,7 +244,7 @@
     if (x.garlic || x.scallion) mise.push('<li>' + (x.garlic ? 'Pique o alho (' + nf0.format(x.garlic) + ' g). ' : '') + (x.scallion ? 'Cebolinha (' + nf0.format(x.scallion) + ' g): a parte branca, picada, vai com o alho; a verde, fatiada fina, só no final.' : '') + '</li>');
     if (on('frango')) mise.push('<li>Frango (' + nf0.format(x.frango) + ' g): seque com papel-toalha e misture com cerca de um terço do molho de soja' + (x.soy ? ' (≈ ' + nf0.format(Math.max(1, Math.round(x.soy / 3))) + ' g)' : '') + '. Deixe 10 minutos fora do fogo.</li>');
     if (on('camarao')) mise.push('<li>Camarão (' + nf0.format(x.camarao) + ' g): seque bem com papel-toalha. Camarão molhado solta água e cozinha no vapor.</li>');
-    if (on('ovo')) mise.push('<li>Ovos (' + x.eggs + '): bata com um garfo, <b>sem sal</b>. O molho de soja já salga.</li>');
+    if (on('ovo')) mise.push('<li>Ovos (' + fmtQ(x.eggs) + '): bata com um garfo, <b>sem sal</b>. O molho de soja já salga.</li>');
     if (vegs.length) mise.push('<li>Legumes em cubinhos de 0,5 cm: ' + vegs.map(e => e.label + ' (' + nf0.format(x[e.id]) + ' g)').join(', ') + '. Tudo do mesmo tamanho cozinha junto.</li>');
     const aro = ['cebola', 'gengibre', 'pimenta'].filter(id => x[id] > 0);
     if (aro.length) mise.push('<li>Aromáticos: ' + aro.map(id => X.find(e => e.id === id).label + ' (' + nf0.format(x[id]) + ' g)').join(', ') + '.</li>');
@@ -295,6 +302,7 @@
 
   RECIPES.push({
     id: 'friedrice',
+    ovNative: true,
     meta: { cat: 'Chinese', tipo: 'Arroz e grãos', ativo: 20, pas: 0, main: ['Arroz'], eq: 'Kadai ou wok', minOpts: { minimal: '1' } },
     title: 'Fried rice com adicionais e variações',
     menuDesc: 'De 1 a 12 porções: arroz frito com frango, ovo ou camarão, e variações chinesa, malaia, indiana e tailandesa.',
