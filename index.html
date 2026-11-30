@@ -471,6 +471,30 @@ td.k, th.k { width: 34px; }
 .cbx { width: 34px; }
 .qtools { display: flex; flex-direction: column; gap: 8px; margin-top: 10px; align-items: flex-start; }
 .qnote { font-size: 0.8125rem; color: var(--muted); }
+/* ===== v05: ingredientes adicionados, itens salvos, botões finais ===== */
+.rfoot { display: flex; flex-wrap: wrap; gap: 10px; }
+.rbtn { font: inherit; font-weight: 600; min-height: 48px; padding: 10px 16px; border-radius: 12px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; flex: 1 1 140px; }
+.rbtn:hover { border-color: var(--accent); }
+.rbtn.pri { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.cublock { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); display: flex; flex-direction: column; gap: 12px; }
+.cublock .card-head { margin-bottom: 0; }
+.cublock .card-head h3 { margin: 0; }
+.curow { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--soft); }
+.cu-line { display: flex; gap: 8px; align-items: center; }
+.cu-in { font: inherit; min-height: 44px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); min-width: 0; }
+.cu-name { flex: 1 1 auto; }
+.cu-name[readonly] { opacity: 0.85; }
+.cu-qty { width: 76px; flex: none; text-align: right; }
+.cu-basis { flex: 1 1 auto; }
+.cudet summary { cursor: pointer; font-size: 0.8125rem; color: var(--muted); min-height: 32px; }
+.cu-nut { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.cu-nut label { display: flex; flex-direction: column; gap: 2px; font-size: 0.8125rem; color: var(--muted); }
+.cu-nut .cu-in { width: 100%; }
+.saved .sv-list { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.sv-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.achk { display: flex; align-items: center; gap: 10px; min-height: 44px; flex: 1; min-width: 0; cursor: pointer; }
+.achk input { width: 22px; height: 22px; accent-color: var(--accent); flex: none; }
+.achk .sub { display: block; }
 </style>
 </head>
 <body>
@@ -481,6 +505,7 @@ td.k, th.k { width: 34px; }
    (2) CSS: dicas sob as quantidades podem quebrar linha e a tabela nutricional ficou 2 px mais justa por coluna, para caber em 360 px sem rolagem lateral.
    Versão PWA: as receitas vivem em arquivos recipe-*.js, listados em recipes.json; o motor os carrega e chama boot(). */
 const RECIPES = [];
+const RH = {};  /* ganchos do aplicativo: items, removeItem, saveRecipe, saveItems */
 const $ = (s, root) => (root || document).querySelector(s);
 const $$ = (s, root) => Array.from((root || document).querySelectorAll(s));
 const nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
@@ -560,7 +585,7 @@ function stateOf(r) {
     ((r.nutri && r.nutri.options) || []).forEach(o => { nopts[o.id] = o.def; });
     const xs = {};
     ((r.extras && r.extras.def) || []).forEach(id => { xs[id] = true; });
-    S[r.id] = { amount: r.amount.def, opts, nopts, xs, skip: {}, ov: {}, edit: null, eat: (r.nutri && r.nutri.defaultEat) || 50, done: new Set(), timers: {}, durs: {} };
+    S[r.id] = { amount: r.amount.def, opts, nopts, xs, skip: {}, ov: {}, edit: null, cu: [blankCu()], pi: {}, rm: null, eat: (r.nutri && r.nutri.defaultEat) || 50, done: new Set(), timers: {}, durs: {} };
   }
   return S[r.id];
 }
@@ -651,9 +676,10 @@ function buildView(r) {
       '<div class="scale" aria-hidden="true">' + ticks + '</div></div>' + presets + opts +
     '</section>' +
     extrasHTML(r) +
+    '<section class="card saved" data-x="saved" hidden></section>' +
     '<section class="tiles" data-x="tiles" aria-label="Resumo"></section>' +
     '<div class="vstack" data-x="verdict" aria-live="polite"></div>' +
-    '<section class="card"><div class="card-head"><h2>Ingredientes</h2><p data-x="tnote"></p></div>' + minimumHTML(r) + '<div class="table-wrap" data-x="table"></div></section>' +
+    '<section class="card"><div class="card-head"><h2>Ingredientes</h2><p data-x="tnote"></p></div>' + minimumHTML(r) + '<div class="table-wrap" data-x="table"></div><div class="cublock" data-x="cu"></div></section>' +
     '<section><div class="card-head" style="padding:0 2px;"><h2>Passo a passo</h2><p>Toque no número para marcar a etapa como feita. Os cronômetros só contam com esta página aberta.</p></div><ol class="steps" data-x="steps"></ol></section>' +
     notes +
     '<section class="card nutri" aria-label="Calculadora nutricional">' +
@@ -666,7 +692,7 @@ function buildView(r) {
       '<div data-x="nout" aria-live="polite"></div>' +
       '<div class="fine"><p>Estimativa calculada a partir dos ingredientes, não é análise de laboratório. Pese a sua porção se quiser precisão.</p>' +
       ((nu.fine || []).length ? '<ul>' + nu.fine.map(f => '<li>' + f + '</li>').join('') + '</ul>' : '') + '</div>' +
-    '</section>';
+    '</section>' + rfootHTML();
   views[r.id] = el;
   wireView(r, el);
   return el;
@@ -674,6 +700,12 @@ function buildView(r) {
 
 function wireView(r, el) {
   const a = r.amount;
+  el.addEventListener('input', e => { const t = e.target; if (t.classList && t.classList.contains('cu-in')) cuInput(r, t); });
+  el.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.role === 'sv') svToggle(r, t.dataset.id, t.checked); });
+  el.addEventListener('toggle', e => {
+    const d = e.target; if (!d.classList || !d.classList.contains('cudet')) return;
+    const x = stateOf(r).cu[Number(d.closest('.curow').dataset.n)]; if (x) x.open = d.open;
+  }, true);
   el.addEventListener('mousedown', e => { if ($('.qinput', el) && e.target.closest('[data-role="qedit"],[data-role="qreset"],[data-role="qresetall"]')) e.preventDefault(); });
   el.addEventListener('keydown', e => {
     if (!e.target.classList || !e.target.classList.contains('qinput')) return;
@@ -702,6 +734,10 @@ function wireView(r, el) {
     else if (role === 'qedit') { commitEdit(r, el); st.edit = decodeURIComponent(b.dataset.k); renderRecipe(r); }
     else if (role === 'qreset') { st.edit = null; if (st.ov) delete st.ov[decodeURIComponent(b.dataset.k)]; renderRecipe(r); }
     else if (role === 'qresetall') { st.edit = null; st.ov = {}; renderRecipe(r); }
+    else if (role === 'curm') cuRemove(r, Number(b.dataset.n));
+    else if (role === 'svrm') svRemove(r, b.dataset.id);
+    else if (role === 'rsave') { if (RH.saveRecipe) RH.saveRecipe(r, st, snapOf(r, st)); }
+    else if (role === 'ritems') { if (RH.saveItems) RH.saveItems(r, st); }
     else if (role === 'eatminus') setEat(r, st.eat - 10);
     else if (role === 'eatplus') setEat(r, st.eat + 10);
     else if (role === 'chip') setEat(r, Number(b.dataset.g));
@@ -740,6 +776,120 @@ function setEat(r, v) {
   st.eat = Math.min(2000, Math.max(0, Math.round(v) || 0));
   $('[data-role="eatinput"]', views[r.id]).value = st.eat;
   renderNutri(r);
+}
+
+/* ---- v05: ingredientes adicionados pelo usuário e itens salvos ---- */
+function blankCu() { return { name: '', qty: '', basis: 'recipe', nut: {}, open: false }; }
+function xesc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c])); }
+function numQ(v) { const s = String(v == null ? '' : v).trim().replace(/\s/g, '').replace(',', '.'); if (s === '') return NaN; const n = Number(s); return isFinite(n) ? n : NaN; }
+function cuValid(x) { return !!(x && String(x.name).trim() && numQ(x.qty) > 0); }
+function cuHasNut(x) { return !!(x.nut && isFinite(numQ(x.nut.kcal))); }
+function dishMass(r, st, c) { try { return r.nutri.mix(c, st.nopts).cookedG; } catch (e) { return c && c.totalRow ? c.totalRow.v : 0; } }
+function cuItems(st, mass) {
+  const out = [];
+  (st.cu || []).forEach((x, i) => {
+    if (!cuValid(x)) return;
+    const q = numQ(x.qty);
+    out.push({ i, name: String(x.name).trim(), qty: q, basis: x.basis, g: x.basis === '100g' ? q * mass / 100 : q, nut: x.nut || {}, hasNut: cuHasNut(x) });
+  });
+  return out;
+}
+function ensureBlank(st) {
+  st.cu = st.cu || [];
+  while (st.cu.length > 1 && !st.cu[st.cu.length - 1].name.trim() && !st.cu[st.cu.length - 2].name.trim()) st.cu.pop();
+  if (!st.cu.length || st.cu[st.cu.length - 1].name.trim()) st.cu.push(blankCu());
+}
+const CU_NUT = [['kcal', 'Calorias (kcal)'], ['carb', 'Carboidratos (g)'], ['prot', 'Proteínas (g)'], ['fat', 'Gorduras (g)'], ['na', 'Sódio (mg)']];
+function cuRowHTML(x, i) {
+  const saved = x.src === 'saved', nm = String(x.name).trim() !== '';
+  return '<div class="curow" data-n="' + i + '">' +
+    '<div class="cu-line"><input class="cu-in cu-name" data-f="name" type="text" placeholder="' + (i === 0 ? 'Adicionar ingrediente (ex.: cogumelo)' : 'Mais um ingrediente') + '" value="' + xesc(x.name) + '"' + (saved ? ' readonly' : '') + ' aria-label="Nome do ingrediente">' +
+    '<input class="cu-in cu-qty" data-f="qty" type="text" inputmode="decimal" placeholder="g" value="' + xesc(x.qty) + '" aria-label="Quantidade em gramas"><span class="qu">g</span></div>' +
+    '<div class="cu-line"><select class="cu-in cu-basis" data-f="basis" aria-label="Como a quantidade vale"><option value="recipe"' + (x.basis === 'recipe' ? ' selected' : '') + '>Na receita toda</option><option value="100g"' + (x.basis === '100g' ? ' selected' : '') + '>Em cada 100 g do prato pronto</option></select>' +
+    '<button type="button" class="treset cu-rm" data-role="curm" data-n="' + i + '" aria-label="Remover ' + xesc(x.name) + '"' + (nm ? '' : ' hidden') + '>Remover</button></div>' +
+    '<details class="cudet"' + (x.open ? ' open' : '') + '><summary>Nutrição do item por 100 g (opcional)</summary><div class="cu-nut">' +
+    CU_NUT.map(f => '<label>' + f[1] + '<input class="cu-in" data-f="nut.' + f[0] + '" type="text" inputmode="decimal" value="' + xesc((x.nut || {})[f[0]] == null ? '' : x.nut[f[0]]) + '"></label>').join('') + '</div></details></div>';
+}
+function renderCu(r) {
+  const st = stateOf(r), host = $('[data-x="cu"]', views[r.id]);
+  if (!host) return;
+  ensureBlank(st);
+  host.dataset.init = '1';
+  host.innerHTML = '<div class="card-head"><h3>Ingredientes adicionados por você</h3><p>Escreva o nome de algo que não está na lista e outro campo aparece. A quantidade vale para a receita toda ou para cada 100 g do prato pronto.</p></div>' + st.cu.map(cuRowHTML).join('');
+}
+function cuInput(r, t) {
+  const st = stateOf(r), row = t.closest('.curow'), i = Number(row.dataset.n), x = st.cu[i], f = t.dataset.f;
+  if (!x) return;
+  if (f.indexOf('nut.') === 0) { x.nut = x.nut || {}; x.nut[f.slice(4)] = t.value; } else x[f] = t.value;
+  if (f === 'name') {
+    const rm = $('.cu-rm', row); if (rm) rm.hidden = !t.value.trim();
+    if (i === st.cu.length - 1 && t.value.trim()) { st.cu.push(blankCu()); row.insertAdjacentHTML('afterend', cuRowHTML(st.cu[i + 1], i + 1)); }
+  }
+  renderRecipe(r);
+}
+function cuRemove(r, i) {
+  const st = stateOf(r), x = st.cu[i];
+  if (x && x.sid) st.pi[x.sid] = false;
+  st.cu.splice(i, 1); renderCu(r); renderRecipe(r);
+}
+function svItems(r) { return (RH.items ? RH.items(r.id) : []) || []; }
+function basisTxt(b) { return b === '100g' ? 'em cada 100 g do prato' : 'na receita toda'; }
+function renderSaved(r) {
+  const st = stateOf(r), host = $('[data-x="saved"]', views[r.id]), items = svItems(r);
+  if (!host) return;
+  host.hidden = !items.length;
+  const sig = JSON.stringify([items.map(i => [i.id, i.name, i.qty, i.basis, (i.nut || {}).kcal]), st.pi, st.rm]);
+  if (host.dataset.sig === sig) return;
+  host.dataset.sig = sig;
+  host.innerHTML = '<div class="card-head"><h2>Adições anteriores</h2><p>Itens que você guardou para esta receita. Marque para usar agora.</p></div><div class="sv-list">' +
+    items.map(it => '<div class="sv-item"><label class="achk"><input type="checkbox" data-role="sv" data-id="' + xesc(it.id) + '"' + (st.pi[it.id] ? ' checked' : '') + '><span><b>' + xesc(it.name) + '</b><span class="sub">' + fmtQ(it.qty) + ' g ' + basisTxt(it.basis) +
+      (isFinite(numQ((it.nut || {}).kcal)) ? ' · ' + fmtQ(numQ(it.nut.kcal)) + ' kcal por 100 g' : '') + '</span></span></label>' +
+      '<button type="button" class="treset" data-role="svrm" data-id="' + xesc(it.id) + '">' + (st.rm === it.id ? 'Confirmar remoção' : 'Remover') + '</button></div>').join('') + '</div>';
+}
+function svToggle(r, id, on) {
+  const st = stateOf(r), it = svItems(r).find(x => x.id === id);
+  if (!it) return;
+  st.pi[id] = on;
+  const k = st.cu.findIndex(x => x.sid === id);
+  if (on && k < 0) {
+    const e = { name: it.name, qty: String(it.qty).replace('.', ','), basis: it.basis, nut: Object.assign({}, it.nut || {}), open: false, src: 'saved', sid: id };
+    const last = st.cu[st.cu.length - 1];
+    if (last && !String(last.name).trim()) st.cu.splice(st.cu.length - 1, 0, e); else st.cu.push(e);
+  }
+  if (!on && k >= 0) st.cu.splice(k, 1);
+  renderCu(r); renderRecipe(r);
+}
+function svRemove(r, id) {
+  const st = stateOf(r);
+  if (st.rm !== id) { st.rm = id; renderSaved(r); return; }
+  st.rm = null;
+  if (RH.removeItem) RH.removeItem(r.id, id);
+  const k = st.cu.findIndex(x => x.sid === id); if (k >= 0) st.cu.splice(k, 1);
+  delete st.pi[id]; renderCu(r); renderRecipe(r);
+}
+function applyCu(r, st, c) {
+  const items = cuItems(st, dishMass(r, st, c));
+  c.cu = items;
+  if (!items.length) return;
+  c.steps = (c.steps || []).concat([{ id: 'cu-extra', title: 'Seus itens adicionais', body: '<ul>' + items.map(it => '<li><b>' + xesc(it.name) + '</b>: ' + fmtQ(it.g) + ' g</li>').join('') +
+    '</ul><p class="tip">Estes itens foram acrescentados por você e não têm etapa própria na receita. Junte cada um no momento que fizer mais sentido: temperos e legumes no refogado, finalizadores no fim.</p>' }]);
+}
+function cuMix(st, mix) {
+  const items = cuItems(st, mix.cookedG), used = items.filter(i => i.hasNut), skipped = items.filter(i => !i.hasNut);
+  const comps = mix.comps.slice(); let g = 0;
+  used.forEach(it => { const n = {}; CU_NUT.forEach(f => { const v = numQ(it.nut[f[0]]); if (isFinite(v)) n[f[0]] = v; }); comps.push({ g: it.g, moist: 0, n }); g += it.g; });
+  const names = a => a.map(i => xesc(i.name)).join(', ');
+  let note = '';
+  if (used.length) note += '<p class="fine">Entram na conta, com os valores que você informou: ' + names(used) + '. A linha de água estimada não considera a água desses itens.</p>';
+  if (skipped.length) note += '<p class="fine">Sem dados nutricionais, não entram na conta: ' + names(skipped) + '.</p>';
+  return { mix: { comps, cookedG: mix.cookedG + g }, note };
+}
+function snapOf(r, st) {
+  const lab = {}; ((r.extras && r.extras.groups) || []).forEach(g => g.items.forEach(it => { lab[it.id] = it.label; }));
+  return { a: st.amount, u: r.amount.unit, xl: Object.keys(st.xs || {}).filter(k => st.xs[k] && lab[k]).map(k => lab[k]), cu: (st.cu || []).filter(cuValid).map(x => String(x.name).trim()) };
+}
+function rfootHTML() {
+  return RH.saveRecipe ? '<div class="rfoot"><button type="button" class="rbtn pri" data-role="rsave">Salvar receita</button><button type="button" class="rbtn" data-role="ritems">Salvar itens adicionais</button></div>' : '';
 }
 
 /* ---- v04: quantidades editáveis ---- */
@@ -836,6 +986,8 @@ function stepHTML(r, s, i) {
 function renderRecipe(r) {
   const st = stateOf(r), el = views[r.id], a = r.amount;
   const c = r.compute(st);
+  applyCu(r, st, c);
+  if (!$('[data-x="cu"]', el).dataset.init) renderCu(r);
   $('[data-x="alabel"]', el).textContent = typeof a.label === 'function' ? a.label(st.opts) : a.label;
   $('[data-x="avalue"]', el).innerHTML = fmtAmount(a, st.amount);
   $('[data-role="range"]', el).value = st.amount;
@@ -850,6 +1002,7 @@ function renderRecipe(r) {
   const qi = $('.qinput', el); if (qi) { qi.focus(); qi.select(); }
   $('[data-x="steps"]', el).innerHTML = c.steps.map((s, i) => stepHTML(r, s, i)).join('');
   Object.keys(st.durs).forEach(id => paintTimer(r, id));
+  renderSaved(r);
   renderNutri(r, c);
 }
 
@@ -861,7 +1014,7 @@ function renderNutri(r, cc) {
   if (cont.dataset.h !== chtml) { cont.innerHTML = chtml; cont.dataset.h = chtml; }
   syncOptions(el, 'nopt', st.nopts);
 
-  const mix = nu.mix(c, st.nopts);
+  const cm = cuMix(st, nu.mix(c, st.nopts)), mix = cm.mix;
   const n = mixNutri(mix.comps, mix.cookedG), k = st.eat / 100;
   const ec = n.carb * 4, ep = n.prot * 4, ef = n.fat * 9, et = (ec + ep + ef) || 1;
   const pc = Math.round(ec / et * 100), pp = Math.round(ep / et * 100), pf = Math.max(0, 100 - pc - pp);
@@ -887,7 +1040,7 @@ function renderNutri(r, cc) {
     }
   });
   const table = '<div class="table-wrap"><table class="ntable"><thead><tr><th>Nutriente</th><th class="q">100 g</th><th class="q">Porção</th><th class="q">%VDR</th></tr></thead><tbody>' + body + '</tbody></table></div>';
-  $('[data-x="nout"]', el).innerHTML = hero + table;
+  $('[data-x="nout"]', el).innerHTML = hero + table + cm.note;
 }
 
 /* ---- Cronômetros ---- */
@@ -962,7 +1115,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '3.2';
+const VERSION = '3.3';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -1007,7 +1160,7 @@ const ic = (n, c) => '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 24 
 
 /* ---- Dados do usuário (ficam só neste aparelho) ---- */
 function defaults() {
-  return { v: 1, fav: [], recent: [], cal: {}, people: [], log: {}, notes: {}, shop: { extra: [], done: {} },
+  return { v: 1, fav: [], recent: [], cal: {}, items: {}, people: [], log: {}, notes: {}, shop: { extra: [], done: {} },
     cfg: { theme: 'auto', accent: '', size: 100, oven: 'C', wake: false, sound: true, vib: true } };
 }
 function loadData() {
@@ -1258,7 +1411,7 @@ function mealLines(d) {
   const es = calOf(d);
   if (!es.length) return '<p class="empty">Nenhuma refeição neste dia.</p>';
   return MEALS.filter(m => es.some(e => e.k === m)).map(m => '<div class="mline"><span class="mdot" style="background:' + MCOL[m] + '"></span><div><b>' + m + '</b>' +
-    es.filter(e => e.k === m).map(e => { const r = R(e.id); return r ? '<button type="button" class="rlink" data-a="open" data-id="' + r.id + '">' + esc(r.title) + '</button>' : ''; }).join('') + '</div></div>').join('');
+    es.filter(e => e.k === m).map(e => { const r = R(e.id); return r ? '<button type="button" class="rlink" data-a="open" data-id="' + r.id + '">' + esc(r.title) + '</button>' + (e.a ? '<span class="rs" style="display:block">' + nf0.format(e.a) + ' ' + esc(e.u || '') + (e.x && e.x.length ? ' · ' + esc(e.x.join(', ')) : '') + (e.cu && e.cu.length ? ' · + ' + esc(e.cu.join(', ')) : '') + '</span>' : '') : ''; }).join('') + '</div></div>').join('');
 }
 function screenRegistro() {
   if (!U.sel) U.sel = todayIso();
@@ -1463,6 +1616,23 @@ function memberForm(o) {
     '<h4>Micronutrientes</h4><div class="chips">' + mc + '</div>' + mv +
     '<div class="btnrow"><button type="button" class="btn pri" data-a="mfsave">Salvar</button>' + (o.id ? '<button type="button" class="btn danger" data-a="mfdel">Remover membro</button>' : '') + '</div>';
 }
+/* ---- v05: salvar receita no calendário e itens adicionais ---- */
+RH.items = id => (D.items && D.items[id]) || [];
+RH.removeItem = (rid, iid) => { if (D.items && D.items[rid]) { D.items[rid] = D.items[rid].filter(x => x.id !== iid); if (!D.items[rid].length) delete D.items[rid]; save(); } };
+RH.saveRecipe = (r, st, snap) => setOv({ k: 'rsave', rid: r.id, snap, step: 'dia', date: U.sel || todayIso() });
+RH.saveItems = r => setOv({ k: 'ritem', rid: r.id });
+function cleanNut(o) { const n = {}; CU_NUT.forEach(f => { const v = numQ((o || {})[f[0]]); if (isFinite(v)) n[f[0]] = v; }); return n; }
+function ritemHTML(o) {
+  const r = R(o.rid), st = stateOf(r), mine = (st.cu || []).map((x, i) => ({ x, i })).filter(p => cuValid(p.x) && p.x.src !== 'saved');
+  let h = '';
+  if (mine.length) h += '<h4>Itens que você adicionou nesta receita</h4><div class="stack">' + mine.map(p => '<label class="chk"><input type="checkbox" data-rc="' + p.i + '" checked><span><b>' + esc(String(p.x.name).trim()) + '</b> ' + esc(p.x.qty) + ' g ' + (p.x.basis === '100g' ? 'em cada 100 g do prato' : 'na receita') + '</span></label>').join('') + '</div>';
+  h += '<h4>Descrever um novo item</h4><label class="lab" for="rin">Nome do item</label><input id="rin" class="inp" type="text" placeholder="Ex.: cogumelo shimeji">' +
+    '<label class="lab" for="riq">Quantidade (g)</label><input id="riq" class="inp" type="text" inputmode="decimal">' +
+    '<label class="lab" for="rib">A quantidade vale</label><select id="rib" class="inp"><option value="recipe">Na receita toda</option><option value="100g">Em cada 100 g do prato pronto</option></select>' +
+    '<details><summary class="lab">Nutrição do item por 100 g (opcional)</summary>' + CU_NUT.map(f => '<label class="lab" for="rn-' + f[0] + '">' + f[1] + '</label><input id="rn-' + f[0] + '" class="inp" type="text" inputmode="decimal">').join('') + '</details>' +
+    '<div class="btnrow"><button type="button" class="btn pri" data-a="risave">Salvar itens</button></div>';
+  return h;
+}
 function ovHTML() {
   const o = U.ov; if (!o) return '';
   switch (o.k) {
@@ -1475,6 +1645,11 @@ function ovHTML() {
       if (o.step === 'tipo') return sheet('Tipo de refeição · ' + dlong(o.date), '<div class="stack">' + MEALS.map(m => '<button type="button" class="rrow" data-a="atipo" data-v="' + m + '"><span class="rt"><span class="mdot" style="background:' + MCOL[m] + '"></span> ' + m + '</span></button>').join('') + '</div>');
       return sheet(o.type + ' · ' + dlong(o.date), recPick('arec'));
     }
+    case 'rsave': {
+      if (o.step === 'dia') return sheet('Salvar receita: escolha o dia', '<div class="card flat">' + calGrid('rsdia', { sel: o.date }) + '</div><div class="btnrow"><button type="button" class="btn pri" data-a="rsdiaok">Continuar com ' + dlong(o.date) + '</button></div>');
+      return sheet('Qual refeição? · ' + dlong(o.date), '<div class="stack">' + MEALS.map(m => '<button type="button" class="rrow" data-a="rstipo" data-v="' + m + '"><span class="rt"><span class="mdot" style="background:' + MCOL[m] + '"></span> ' + m + '</span></button>').join('') + '</div>');
+    }
+    case 'ritem': return sheet('Salvar itens adicionais', ritemHTML(o));
     case 'lmenu':
       return sheet('Limpar', '<div class="stack"><button type="button" class="rrow" data-a="lstart" data-v="dia"><span class="rt">Dia</span><span class="rs">Remove refeições de um dia</span></button><button type="button" class="rrow" data-a="lstart" data-v="per"><span class="rt">Período</span><span class="rs">Remove de vários dias de uma vez</span></button></div>', true);
     case 'ldia': {
@@ -1721,6 +1896,35 @@ const ACT = {
   cmonth(b) { const m = curMonth(), d = Number(b.dataset.d); let mm = m.m + d, y = m.y; if (mm < 0) { mm = 11; y--; } if (mm > 11) { mm = 0; y++; } U.cm = { y, m: mm }; renderOv(); render(); },
   cday(b) { U.sel = b.dataset.d; rerender(); },
   add() { setOv({ k: 'add', step: 'dia', date: U.sel || todayIso() }); },
+  rsdia(b) { U.ov.date = b.dataset.d; renderOv(); },
+  rsdiaok() { U.ov.step = 'tipo'; renderOv(); },
+  rstipo(b) {
+    const o = U.ov, s = o.snap || {}, e = { k: b.dataset.v, id: o.rid };
+    if (s.a) { e.a = s.a; e.u = s.u; } if (s.xl && s.xl.length) e.x = s.xl; if (s.cu && s.cu.length) e.cu = s.cu;
+    (D.cal[o.date] = D.cal[o.date] || []).push(e); save(); U.sel = o.date; U.ov = null; rerender();
+    toast('Receita salva em ' + dlong(o.date) + ' · ' + b.dataset.v + '.');
+  },
+  risave() {
+    const o = U.ov, r = R(o.rid), st = stateOf(r), add = [];
+    $$('#layer input[data-rc]:checked').forEach(c => { const i = Number(c.dataset.rc), x = st.cu[i]; if (x && cuValid(x)) add.push({ name: String(x.name).trim(), qty: numQ(x.qty), basis: x.basis, nut: cleanNut(x.nut), row: i }); });
+    const nm = ($('#rin').value || '').trim(), qv = $('#riq').value, q = numQ(qv);
+    if (nm || String(qv).trim()) {
+      if (!nm || !(q > 0)) { toast('Para o novo item, preencha o nome e uma quantidade maior que zero.'); return; }
+      const nut = {}; CU_NUT.forEach(f => { nut[f[0]] = $('#rn-' + f[0]).value; });
+      add.push({ name: nm, qty: q, basis: $('#rib').value, nut: cleanNut(nut) });
+    }
+    if (!add.length) { toast('Nada para salvar.'); return; }
+    D.items = D.items || {}; const list = D.items[o.rid] = D.items[o.rid] || [];
+    add.forEach(it => {
+      const k = list.findIndex(x => x.name.toLowerCase() === it.name.toLowerCase());
+      const id = k >= 0 ? list[k].id : 'i' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+      const rec = { id, name: it.name, qty: it.qty, basis: it.basis, nut: it.nut };
+      if (k >= 0) list[k] = rec; else list.push(rec);
+      if (it.row != null && st.cu[it.row]) { st.cu[it.row].src = 'saved'; st.cu[it.row].sid = id; st.pi[id] = true; }
+    });
+    save(); U.ov = null; renderOv(); renderCu(r); renderRecipe(r);
+    toast(add.length + (add.length === 1 ? ' item salvo' : ' itens salvos') + '. Aparecem em “Adições anteriores”.');
+  },
   adia(b) { U.ov.date = b.dataset.d; renderOv(); },
   adiaok() { U.ov.step = 'tipo'; renderOv(); },
   atipo(b) { U.ov.type = b.dataset.v; U.ov.step = 'rec'; renderOv(); },
