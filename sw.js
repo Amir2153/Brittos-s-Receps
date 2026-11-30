@@ -2,7 +2,7 @@
    - Na instalação guarda o essencial e todas as receitas listadas em recipes.json.
    - Depois, com internet, busca sempre a versão mais nova (e atualiza o guardado); sem internet, usa o guardado.
    Receita nova = subir recipe-NOME.js e o recipes.json atualizado. Não precisa mexer neste arquivo. */
-const CACHE = 'receitas-v3';
+const CACHE = 'receitas-v4';
 const CORE = ['./', 'index.html', 'recipes.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
