@@ -116,7 +116,7 @@
 
   RECIPES.push({
     id: 'pao',
-    meta: { cat: 'Brasileiro', tipo: 'Pães', ativo: 30, pas: 160, main: ['Farinha de trigo'], eq: 'Batedeira orbital' },
+    meta: { cat: 'Panificação', tipo: 'Pães', ativo: 30, pas: 160, main: ['Farinha de trigo'], eq: 'Batedeira orbital' },
     title: 'Pão caseiro na batedeira',
     menuDesc: 'De 100 g a 2 kg de farinha, para batedeira orbital.',
     lede: 'Receita para iniciantes, adaptada para batedeira orbital. A base é 360 g de farinha, 4 g de fermento seco e 7 g de sal. Escolha a quantidade e as medidas e os tempos se ajustam.',
