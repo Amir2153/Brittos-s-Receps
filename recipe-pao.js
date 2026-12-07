@@ -1,4 +1,5 @@
-/* ===== RECEITA: pao — Pão caseiro na batedeira ===== */
+/* ===== RECEITA: pao — Pão caseiro na batedeira =====
+   v02.1: nova opção "Preparo" (no mesmo dia ou montar na véspera). Na véspera, a tigela dorme com farinha, sal e fermento secos e a água fica à parte. */
 (function () {
   const RATIO = { water: 0.65, yeast: 4 / 360, salt: 7 / 360 };
   const BAKE_LOSS = 0.12;
@@ -27,7 +28,10 @@
     const knead = per.flour <= 300 ? [6, 8] : per.flour <= 600 ? [8, 10] : [10, 12];
     const steam = pieceW < 300 ? [10, 15] : [15, 20];
     const finish = pieceW < 300 ? [10, 15] : pieceW < 450 ? [15, 25] : [20, 30];
-    return { flour, water, yeast, yeastDry, salt, total, lots, pieces, pieceW, tier, per, knead, steam, finish };
+    const kmid = (knead[0] + knead[1]) / 2;
+    const plan = 2 + 10 + kmid + 60 + 10 + 30 + steam[1] + finish[1] + 30 + (lots - 1) * (2 + kmid);
+    return { flour, water, yeast, yeastDry, salt, total, lots, pieces, pieceW, tier, per, knead, steam, finish,
+      eve: o.prep === 'eve', fresh: o.yeast === 'fresh', plan };
   }
 
   function rows(c, dry) {
@@ -39,7 +43,7 @@
     const hS = b.salt <= 28 ? '≈ ' + spoon(b.salt / 14, 'colher de sopa rasa', 'colheres de sopa rasas') : '';
     return [
       { name: 'Farinha de trigo branca', sub: 'sem fermento', v: c.flour, p: c.per.flour, h: hF },
-      { name: 'Água', sub: '90% no início, 10% de reserva (1 g = 1 ml)', v: c.water, p: c.per.water },
+      { name: 'Água', sub: c.eve ? '90% no pote, 10% em um copo de reserva (1 g = 1 ml)' : '90% no início, 10% de reserva (1 g = 1 ml)', v: c.water, p: c.per.water },
       { name: dry ? 'Fermento biológico seco instantâneo' : 'Fermento biológico fresco', sub: dry ? '' : 'três vezes a quantidade do seco', v: c.yeast, p: c.per.yeast, h: hY },
       { name: 'Sal', v: c.salt, p: c.per.salt, h: hS }
     ];
@@ -61,12 +65,32 @@
     const lotNote = L > 1 ? '<p class="lotnote">Etapas 1 a 3: repita para cada um dos ' + L + ' lotes, com os valores por lote.</p>' : '';
     const w90 = p.water * 0.9, w10 = p.water * 0.1;
     const s = [];
-    s.push({ id: 'mont', title: 'Montar a tigela', body: lotNote + '<ul>' +
+    if (!c.eve) s.push({ id: 'mont', title: 'Montar a tigela', body: lotNote + '<ul>' +
       '<li>Encaixe o <b>gancho de massa</b> (espiral ou em C). Não use a pá chata nem o batedor de claras.</li>' +
       '<li>Na tigela, <b>' + gfmt(p.flour) + ' g</b> de farinha de trigo branca (sem fermento).</li>' +
       '<li>Fermento (<b>' + gfmt(p.yeast) + ' g</b>) de um lado e sal (<b>' + gfmt(p.salt) + ' g</b>) do lado oposto, sem se tocarem.</li>' +
       '</ul><p class="tip">Em clima quente (acima de 28 °C), use água bem fria: a batedeira aquece a massa e a fermentação acelera.</p>' });
+    if (c.eve) {
+      const hm = m => ((m >= 60 ? Math.floor(m / 60) + ' h ' : '') + (m % 60 ? (m % 60) + ' min' : '')).trim();
+      const plan = Math.round(c.plan / 5) * 5;
+      const eveLot = L > 1 ? '<p class="lotnote">Monte cada um dos ' + L + ' lotes numa vasilha própria, bem coberta. De manhã, vire um lote por vez na tigela da batedeira.</p>' : '';
+      s.push({ id: 'vespera', title: 'Hoje à noite: pesar e montar a tigela', body: eveLot + '<ul>' +
+        '<li>Encaixe o <b>gancho de massa</b> (espiral ou em C). Não use a pá chata nem o batedor de claras.</li>' +
+        '<li>Na tigela, <b>' + gfmt(p.flour) + ' g</b> de farinha de trigo branca (sem fermento).</li>' +
+        (c.fresh
+          ? '<li>Sal (<b>' + gfmt(p.salt) + ' g</b>) de um lado. O fermento fresco (<b>' + gfmt(p.yeast) + ' g</b>) não dorme na tigela: embrulhe e guarde na geladeira, e esfarele sobre a farinha de manhã.</li>'
+          : '<li>Fermento (<b>' + gfmt(p.yeast) + ' g</b>) de um lado e sal (<b>' + gfmt(p.salt) + ' g</b>) do lado oposto, sem se tocarem. Não misture.</li>') +
+        '<li>Água: pese <b>' + gfmt(p.water * 0.9) + ' g</b> num pote com tampa e <b>' + gfmt(p.water * 0.1) + ' g</b> em um copo, também tampado. Só a água fica fora da tigela.</li>' +
+        '<li>Cubra a tigela com tampa ou filme bem justo e deixe longe do fogão e do sol.</li>' +
+        '</ul><p class="tip">Seca, a mistura de farinha, sal e fermento aguenta a noite em temperatura ambiente. Em clima quente e úmido, vede bem: o ar úmido empedra o sal e a tigela aberta atrai formiga e barata.</p>' });
+      s.push({ id: 'agua', title: 'De manhã: esquentar a água', body: '<ul>' +
+        '<li>Aqueça o pote e o copo até a água ficar <b>morna</b>, mais perto de <b>30 °C</b> do que de 40 °C. No pulso, deve parecer quase neutra.</li>' +
+        '<li>Nunca passe de <b>40 °C</b>: acima disso o fermento morre.</li>' +
+        '<li>Cozinha acima de 28 °C: água em temperatura ambiente basta, porque a batedeira esquenta a massa. Cozinha abaixo de 24 °C: de 30 a 35 °C.</li>' +
+        '</ul><p class="tip">Da água até poder fatiar o pão: cerca de <b>' + hm(plan) + '</b>. Conte para trás a partir da hora em que quer comer.</p>' });
+    }
     s.push({ id: 'mist', title: 'Misturar e descansar (autólise)', body: '<ul>' +
+      (c.eve ? '<li>Encaixe a tigela já montada na batedeira, sem mexer nos secos.</li>' : '') +
       '<li>Velocidade mais baixa (1, “mexer”). Com a batedeira ligada, despeje em fio <b>' + gfmt(w90) + ' g</b> de água.</li>' +
       '<li>Misture 1 a 2 minutos, até não sobrar farinha seca. Desligue e raspe o fundo e as laterais.</li>' +
       '<li>A massa deve ficar firme e homogênea. Se ainda houver farinha seca, junte da reserva (<b>' + gfmt(w10) + ' g</b>) uma ou duas tampinhas por vez, ligando 10 segundos a cada vez.</li>' +
@@ -117,7 +141,7 @@
   RECIPES.push({
     id: 'pao',
     meta: { cat: 'Panificação', tipo: 'Pães', ativo: 30, pas: 160, main: ['Farinha de trigo'], eq: 'Batedeira orbital' },
-    title: 'Pão caseiro na batedeira',
+  title: 'Pão caseiro na batedeira',
     menuDesc: 'De 100 g a 2 kg de farinha, para batedeira orbital.',
     lede: 'Receita para iniciantes, adaptada para batedeira orbital. A base é 360 g de farinha, 4 g de fermento seco e 7 g de sal. Escolha a quantidade e as medidas e os tempos se ajustam.',
     amount: {
@@ -127,13 +151,14 @@
     },
     options: [
       { id: 'base', label: 'Medir por', choices: [{ id: 'flour', label: 'Farinha' }, { id: 'total', label: 'Massa pronta' }], def: 'flour' },
-      { id: 'yeast', label: 'Fermento', choices: [{ id: 'dry', label: 'Seco instantâneo' }, { id: 'fresh', label: 'Fresco' }], def: 'dry' }
+      { id: 'yeast', label: 'Fermento', choices: [{ id: 'dry', label: 'Seco instantâneo' }, { id: 'fresh', label: 'Fresco' }], def: 'dry' },
+      { id: 'prep', label: 'Preparo', choices: [{ id: 'same', label: 'No mesmo dia' }, { id: 'eve', label: 'Montar na véspera' }], def: 'same' }
     ],
     compute(st) {
       const c = calc(st);
       c.rows = rows(c, st.opts.yeast === 'dry');
       c.totalRow = { name: 'Massa pronta', v: c.total, p: c.total / c.lots };
-      c.tableNote = c.lots > 1 ? 'Os totais valem para tudo; use a coluna “Por lote” na batedeira.' : 'Medidas para a batedeira, em gramas.';
+      c.tableNote = (c.eve ? 'Pese tudo hoje à noite. ' : '') + (c.lots > 1 ? 'Os totais valem para tudo; use a coluna “Por lote” na batedeira.' : 'Medidas para a batedeira, em gramas.');
       c.tiles = [
         { k: 'Massa pronta', v: nf0.format(c.total) + ' g', s: 'com ' + nf0.format(c.flour) + ' g de farinha' },
         { k: 'Rende', v: c.pieces + (c.pieces === 1 ? ' pão' : ' pães'), s: 'cerca de ' + nf0.format(c.pieceW) + ' g cada' }
@@ -145,7 +170,8 @@
     notes: [
       'A receita original não fixa a água. Este cartão parte de 65% do peso da farinha e guarda 10% dela para o ajuste final. A farinha e o clima mudam o ponto, então confie na textura: massa firme, lisa e sem farinha seca.',
       'As faixas de capacidade da batedeira são referência geral. O manual da sua batedeira manda no limite de farinha para massa de pão.',
-      'Uma xícara de chá de farinha vale cerca de 120 g, uma colher de chá rasa de fermento seco cerca de 3 g e uma colher de sopa rasa de sal cerca de 14 g.'
+      'Uma xícara de chá de farinha vale cerca de 120 g, uma colher de chá rasa de fermento seco cerca de 3 g e uma colher de sopa rasa de sal cerca de 14 g.',
+      'Montar na véspera: com farinha, sal e fermento secos na tigela e a água à parte, nada hidrata durante a noite, então a tigela pode ficar em temperatura ambiente. Não deixe a massa já misturada a noite toda fora da geladeira: ela passa do ponto. O fermento fresco também dorme na geladeira, não na tigela.'
     ],
     verse: 'Cl 3.23: fazer bem o que vem às mãos, como para o Senhor. Pão feito em casa também é serviço à família (Pv 31.15).',
     nutri: {

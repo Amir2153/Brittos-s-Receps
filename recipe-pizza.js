@@ -1,4 +1,5 @@
-/* ===== RECEITA: pizza — Massa de pizza (napolitana e outros estilos) =====
+/* ===== RECEITA: pizza — Pizza na batedeira (massa, molho e queijo) =====
+   v03 · 2026-12-06 · molho, sal do molho e queijo por estilo; calorias da pizza completa.
    v02 · 2026-12-04 · padrão do cartão v05 (motor v05, ovNative).
    Substitui a v01 (só napolitana). Cinco estilos: napolitana, Nova York, romana fina, de assadeira (teglia) e rápida do mesmo dia.
    Cada estilo muda hidratação, sal, fermento, azeite, açúcar, peso por pizza, fermentação, sova e forno. Só a massa, sem molho. */
@@ -7,15 +8,15 @@
   /* proporções por 1 g de farinha; ball = g de massa por pizza no tamanho médio; loss = perda de água no forno; serv = fração da pizza que é 1 porção */
   const STY = {
     napoli: { label: 'Napolitana', hyd: 0.65, salt: 0.028, yeast: 0.001, oil: 0, sugar: 0, ball: 270, loss: 0.12, serv: 1, servTxt: '1 disco',
-      unit: 'discos', diam: [28, 30], knead: [8, 10], cold: '24 a 48 horas', ativo: 45 },
+      unit: 'discos', diam: [28, 30], knead: [8, 10], cold: '24 a 48 horas', ativo: 45, sauce: 80, cheese: 90, cheeseTxt: 'mussarela fresca (fior di latte), escorrida' },
     ny: { label: 'Nova York', hyd: 0.63, salt: 0.02, yeast: 0.004, oil: 0.03, sugar: 0.015, ball: 350, loss: 0.13, serv: 0.5, servTxt: 'meia pizza',
-      unit: 'pizzas', diam: [33, 35], knead: [8, 10], cold: '24 a 72 horas', ativo: 45 },
+      unit: 'pizzas', diam: [33, 35], knead: [8, 10], cold: '24 a 72 horas', ativo: 45, sauce: 100, cheese: 130, cheeseTxt: 'mussarela de baixa umidade, ralada' },
     romana: { label: 'Romana fina', hyd: 0.58, salt: 0.02, yeast: 0.003, oil: 0.04, sugar: 0, ball: 180, loss: 0.15, serv: 1, servTxt: '1 pizza',
-      unit: 'pizzas', diam: [30, 32], knead: [6, 8], cold: '24 horas', ativo: 45 },
+      unit: 'pizzas', diam: [30, 32], knead: [6, 8], cold: '24 horas', ativo: 45, sauce: 70, cheese: 80, cheeseTxt: 'mussarela comum, ralada' },
     teglia: { label: 'De assadeira', hyd: 0.75, salt: 0.022, yeast: 0.003, oil: 0.025, sugar: 0, ball: 650, loss: 0.15, serv: 0.25, servTxt: '1/4 da assadeira',
-      unit: 'assadeiras', panOil: 15, knead: [10, 12], cold: '24 horas', ativo: 50 },
+      unit: 'assadeiras', panOil: 15, knead: [10, 12], cold: '24 horas', ativo: 50, sauce: 180, cheese: 200, cheeseTxt: 'mussarela comum, em cubos ou ralada' },
     rapida: { label: 'Rápida (mesmo dia)', hyd: 0.62, salt: 0.02, yeast: 0.01, oil: 0.03, sugar: 0.01, ball: 300, loss: 0.13, serv: 0.5, servTxt: 'meia pizza',
-      unit: 'pizzas', diam: [28, 30], knead: [6, 8], cold: '', ativo: 40 }
+      unit: 'pizzas', diam: [28, 30], knead: [6, 8], cold: '', ativo: 40, sauce: 90, cheese: 110, cheeseTxt: 'mussarela comum, ralada' }
   };
   const BALLS = [150, 180, 200, 220, 250, 270, 300, 350, 400, 500, 650];
   const ROOMS = [20, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 34];
@@ -39,6 +40,10 @@
   const SALT_N = { na: 39340 };
   const OLIVE_N = { kcal: 884, fat: 100, sat: 13.8, mono: 73, poly: 10.5, trans: 0, chol: 0 };
   const SUGAR_N = { kcal: 387, carb: 100, sugar: 100, addsugar: 100 };
+  /* Tomate pelado ou triturado em lata, sem sal adicionado (USDA). Mussarela de leite integral (USDA). */
+  const TOMATO_N = { kcal: 32, carb: 7.3, sugar: 4.4, prot: 1.6, fat: 0.3, sat: 0.04, mono: 0.04, poly: 0.11, fiber: 1.9, na: 20, ca: 34, fe: 1.3, mg: 20, p: 32, k: 293, zn: 0.27, cu: 0.1, mn: 0.15, b1: 0.08, b3: 1.2, fol: 13 };
+  const MOZZ_N = { kcal: 300, carb: 2.2, sugar: 1, prot: 22.2, fat: 22.4, sat: 13.2, mono: 6.6, poly: 0.8, trans: 0, chol: 79, fiber: 0, na: 627, ca: 505, fe: 0.44, mg: 20, p: 354, k: 76, zn: 2.9, cu: 0.01, mn: 0.03, b1: 0.03, b3: 0.1, fol: 7 };
+  const SAUCE_Y = 0.7, CHEESE_Y = 0.9;
 
   const KEYS = { flour: 'farinha', water: 'água', salt: 'sal', yeast: 'fermento' };
   const g0 = v => nf0.format(Math.round(v)) + ' g';
@@ -66,9 +71,14 @@
       panoil: S.panOil ? n * S.panOil : 0
     });
     const b0 = mk(flOrig);
+    /* cobertura por pizza, proporcional ao peso do disco (mesma espessura, área maior) */
+    const top = o.top !== 'none', tk = ball / S.ball;
+    const tops = { sauce: top ? Math.round(n * S.sauce * tk) : 0, cheese: top ? Math.round(n * S.cheese * tk) : 0 };
+    tops.ssalt = top ? Math.round(tops.sauce * 0.01 * (o.salt === 'low' ? 0.7 : 1) * 10) / 10 : 0;
+    Object.assign(b0, tops);
     /* editar a farinha reescala a massa toda; as outras edições valem só para a própria linha */
     const fov = Number(ov.flour), flEd = b0.flour > 0 && ov.flour != null && isFinite(fov) && fov > 0;
-    const x = flEd ? mk(fov) : Object.assign({}, b0);
+    const x = flEd ? Object.assign(mk(fov), tops) : Object.assign({}, b0);
     if (flEd) x.flour = fov;
     Object.keys(ov).forEach(kk => { if (kk === 'flour') return; const v = Number(ov[kk]); if (b0[kk] > 0 && isFinite(v) && v >= 0) x[kk] = v; });
     const dough = x.flour + x.water + x.salt + x.yeast + x.oil + x.sugar;
@@ -76,7 +86,8 @@
     const perFlour = x.flour / lots;
     const tier = perFlour < 250 ? 'small' : perFlour <= 900 ? 'ok' : perFlour <= LOT_MAX ? 'limit' : 'split';
     const pieceRaw = dough * (1 - SCRAP / (1 + SCRAP)) / n;
-    const cooked = Math.max(1, (dough * (1 - S.loss) + x.panoil * OIL_D));
+    const doughCooked = dough * (1 - S.loss) + x.panoil * OIL_D;
+    const cooked = Math.max(1, doughCooked + x.sauce * SAUCE_Y + x.ssalt + x.cheese * CHEESE_Y);
     const perPizza = cooked / n, perServ = perPizza * S.serv;
     /* temperatura: farinha = cozinha; massa final estimada e água recomendada para 24 °C */
     const room = Number(o.room) || REF_ROOM, wt = Number(o.wtemp);
@@ -86,7 +97,7 @@
     /* tempo de fermentação: cada 8 °C dobra ou divide pela metade; referência 26 °C. Usa a média entre massa e cozinha. */
     const tf = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - (room + doughT) / 2) / 8)));
     const tA = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - room) / 8)));
-    return { room, wt, doughT, waterRec, tf, tA, o, S, F, n, ball, diam, hyd, x, b0, use, dough, lots, perFlour, tier, pieceRaw, cooked, perPizza, perServ, style: o.style || 'napoli', fresh: o.yeast === 'fresh' };
+    return { room, wt, doughT, waterRec, tf, tA, o, S, F, n, ball, diam, hyd, x, b0, use, dough, lots, perFlour, tier, pieceRaw, top, doughCooked, cooked, perPizza, perServ, style: o.style || 'napoli', fresh: o.yeast === 'fresh' };
   }
 
   function mixOf(c, enr) {
@@ -95,7 +106,8 @@
     return { comps: [
       { g: x.flour, moist: 13, n: fN }, { g: x.water, moist: 100 }, { g: x.salt, moist: 0, n: SALT_N },
       { g: x.yeast, moist: 5, n: YEAST_N }, { g: x.oil * OIL_D, moist: 0, n: OLIVE_N }, { g: x.sugar, moist: 0, n: SUGAR_N },
-      { g: x.panoil * OIL_D, moist: 0, n: OLIVE_N }
+      { g: x.panoil * OIL_D, moist: 0, n: OLIVE_N },
+      { g: x.sauce, moist: 92, n: TOMATO_N }, { g: x.ssalt, moist: 0, n: SALT_N }, { g: x.cheese, moist: 50, n: MOZZ_N }
     ], cookedG: c.cooked };
   }
 
@@ -112,6 +124,12 @@
     if (c.b0.oil > 0) out.push({ id: 'oil', name: 'Azeite de oliva (jaitoon tel)', sub: 'na massa, depois de 2 min de sova', tag: c.S.label, vs: g0(x.oil), ps: pl(x.oil), h: '≈ ' + nf0.format(Math.round(x.oil / L / OIL_D)) + ' ml', orig: c.b0.oil, num: x.oil, u: 'g' });
     if (c.b0.sugar > 0) out.push({ id: 'sugar', name: 'Açúcar (cheeni)', sub: 'ajuda a dourar no forno doméstico', tag: c.S.label, vs: g0(x.sugar), ps: pl(x.sugar), orig: c.b0.sugar, num: x.sugar, u: 'g' });
     if (c.b0.panoil > 0) out.push({ id: 'panoil', name: 'Azeite para untar a assadeira', sub: c.S.panOil + ' ml por assadeira de 30 × 40 cm; não vai na batedeira', tag: 'forma', vs: nf0.format(x.panoil) + ' ml', ps: '—', orig: c.b0.panoil, num: x.panoil, u: 'ml' });
+    if (c.top) {
+      const per = v => nf0.format(Math.round(v / c.n)) + ' g por ' + (c.style === 'teglia' ? 'assadeira' : 'pizza');
+      out.push({ id: 'sauce', name: 'Tomate pelado triturado (tamatar)', sub: 'sem sal adicionado; ' + per(x.sauce) + (c.style === 'ny' ? '; cozido 15 min' : '; cru, só triturado'), tag: 'molho', vs: g0(x.sauce), ps: '—', orig: c.b0.sauce, num: x.sauce, u: 'g' });
+      out.push({ id: 'ssalt', name: 'Sal do molho (namak)', sub: '1% do tomate' + (c.o.salt === 'low' ? ', reduzido' : ''), tag: 'molho', vs: gs(x.ssalt), ps: '—', h: x.ssalt <= 6 ? '≈ ' + spoon(x.ssalt / 6, 'colher de chá rasa', 'colheres de chá rasas') : '', orig: c.b0.ssalt, num: x.ssalt, u: 'g' });
+      out.push({ id: 'cheese', name: 'Queijo mussarela (paneer não serve)', sub: c.S.cheeseTxt + '; ' + per(x.cheese), tag: 'queijo', vs: g0(x.cheese), ps: '—', orig: c.b0.cheese, num: x.cheese, u: 'g' });
+    }
     return out;
   }
 
@@ -127,8 +145,8 @@
       split: { cls: 'crit', pill: 'Divida', title: 'Faça ' + c.lots + ' lotes de ' + lotG + ' g de farinha', desc: 'Passa do que a batedeira orbital aguenta. Use a coluna “Por lote”; depois da sova, junte tudo.' }
     }[c.tier]);
     const f = c.perServ / 100, na = n.na * f, oilMl = (c.x.oil + c.x.panoil * OIL_D) / OIL_D / c.n * c.S.serv;
-    v.push({ cls: na <= NA_LIMIT ? 'good' : 'warn', pill: na <= NA_LIMIT ? 'Dentro da meta' : 'Acima da meta', title: '≈ ' + nf0.format(na) + ' mg de sódio por porção, só na massa',
-      desc: 'Porção = ' + c.S.servTxt + ' (' + g0(c.perServ) + ' assada). Meta: até ' + NA_LIMIT + ' mg por porção, e o molho e o queijo ainda somam.' + (c.o.salt !== 'low' ? ' Para baixar, escolha Sal “Reduzido”.' : '') });
+    v.push({ cls: na <= NA_LIMIT ? 'good' : 'warn', pill: na <= NA_LIMIT ? 'Dentro da meta' : 'Acima da meta', title: '≈ ' + nf0.format(na) + ' mg de sódio por porção' + (c.top ? ', com molho e queijo' : ', só na massa'),
+      desc: 'Porção = ' + c.S.servTxt + ' (' + g0(c.perServ) + ' assada). Meta: até ' + NA_LIMIT + ' mg por porção.' + (c.top ? ' O queijo é a maior fonte depois do sal da massa: menos queijo baixa bem.' : ' Molho e queijo ainda somam.') + (c.o.salt !== 'low' ? ' Para baixar, escolha Sal “Reduzido”.' : '') });
     if (oilMl > 5) v.push({ cls: 'warn', pill: 'Óleo acima de 5 ml', title: '≈ ' + nf0.format(oilMl) + ' ml de azeite por porção', desc: c.style === 'teglia' ? 'Na assadeira, o azeite da forma é que pesa. Dá para usar 8 ml por assadeira com pincel; a base fica menos frita.' : 'Diminua o azeite na tabela (toque na quantidade).' });
     {
       const T = c.doughT, rec = c.waterRec, recTxt = rec < 1 ? 'a água precisa estar o mais fria possível, com gelo (perto de 2 °C)' : 'use água a cerca de ' + nf0.format(Math.min(30, rec)) + ' °C';
@@ -152,15 +170,15 @@
     const s = c.style;
     if (s === 'teglia') return { id: 'assar', title: 'Assar em duas fases', body: '<ul>' +
       '<li>Forno a <b>250 °C</b> (máximo), grade na parte <b>de baixo</b>, preaquecido por <b>30 minutos</b>.</li>' +
-      '<li>Fase 1: só um molho fino de tomate, <b>10 a 12 minutos</b>, até a base dourar (levante uma ponta com a espátula).</li>' +
-      '<li>Fase 2: cobertura e mais <b>8 a 10 minutos</b> na grade do meio. Queijo de búfala ou ingredientes delicados entram só nos últimos 3 minutos.</li>' +
+      '<li>Fase 1: só o molho' + (c.top ? ' (' + g0(c.x.sauce / c.n) + ' por assadeira)' : '') + ', <b>10 a 12 minutos</b>, até a base dourar (levante uma ponta com a espátula).</li>' +
+      '<li>Fase 2: o queijo' + (c.top ? ' (' + g0(c.x.cheese / c.n) + ')' : '') + ' e o resto da cobertura, e mais <b>8 a 10 minutos</b> na grade do meio. Queijo de búfala ou ingredientes delicados entram só nos últimos 3 minutos.</li>' +
       '<li>Assadeira: ferro ou aço azul doura melhor; alumínio funciona, com um pouco mais de tempo; antiaderente não pode passar de 260 °C.</li>' +
       '</ul>', timers: [{ id: 'f1', label: 'Fase 1, base', secs: 600 }, { id: 'f2', label: 'Fase 2, cobertura', secs: 480 }] };
     const temp = { napoli: 'no <b>máximo (250 a 300 °C)</b>', ny: 'a <b>260 a 290 °C</b> (ou no máximo)', romana: 'a <b>250 °C</b> (ou no máximo)', rapida: 'no <b>máximo (250 °C ou mais)</b>' }[s];
     const t = { napoli: [6, 8, 360], ny: [8, 12, 480], romana: [8, 10, 480], rapida: [10, 12, 600] }[s];
     const look = { napoli: 'a borda inflar e dourar com pintas escuras', ny: 'a base ficar firme, dobrável e dourada por baixo', romana: 'a massa ficar dourada e crocante até o centro', rapida: 'a borda dourar e a base soar oca ao bater' }[s];
     return { id: 'assar', title: 'Montar e assar', body: '<ul>' +
-      '<li>Monte rápido sobre uma pá ou tábua com semolina. Cobertura leve: excesso de molho encharca o centro.</li>' +
+      '<li>Monte rápido sobre uma pá ou tábua com semolina' + (c.top ? ': ' + g0(c.x.sauce / c.n) + ' de molho espalhado com as costas da colher, deixando a borda livre, e ' + g0(c.x.cheese / c.n) + ' de queijo' : '') + '. Excesso de molho encharca o centro.</li>' +
       '<li>Deslize sobre a pedra ou chapa quente. Forno ' + temp + ', por <b>' + t[0] + ' a ' + t[1] + ' minutos</b>, até ' + look + '.</li>' +
       (s === 'napoli' || s === 'ny' ? '<li>Se o forno tiver grill, ligue no último minuto para dourar o topo.</li>' : '') +
       '<li>Entre uma pizza e outra, deixe a pedra recuperar o calor por <b>5 minutos</b>.</li>' +
@@ -239,6 +257,14 @@
             '<li>Estique sobre o dorso das mãos até <b>' + d[0] + ' a ' + d[1] + ' cm</b>. <b>Sem rolo</b>: ele expulsa o ar da borda.</li>') +
         '<li>Se a massa encolher ou rasgar, cubra e deixe descansar mais 15 minutos.</li></ul>' });
     }
+    if (c.top) {
+      const pp = v => '<b>' + nf0.format(Math.round(v / c.n)) + ' g</b>';
+      out.push({ id: 'molho', title: 'Molho e queijo', body: '<ul>' +
+        '<li>Molho: triture <b>' + g0(x.sauce) + '</b> de tomate pelado com <b>' + gs(x.ssalt) + '</b> de sal' + (c.style === 'ny' ? ', um dente de alho e orégano, e apure <b>15 minutos</b> em fogo baixo. Esfrie antes de usar.' : '. Não cozinhe: ele cozinha no forno e fica mais fresco.') + '</li>' +
+        '<li>Queijo: ' + c.S.cheeseTxt + ', <b>' + g0(x.cheese) + '</b> no total.' + (c.style === 'napoli' ? ' Corte a mussarela fresca em tiras e deixe escorrer numa peneira por <b>1 hora</b> na geladeira: água demais encharca o disco.' : '') + '</li>' +
+        '<li>Por ' + (c.style === 'teglia' ? 'assadeira' : 'pizza') + ': ' + pp(x.sauce) + ' de molho e ' + pp(x.cheese) + ' de queijo.</li></ul>',
+        timers: c.style === 'ny' ? [{ id: 'molho', label: 'Apurar o molho', secs: 900 }] : c.style === 'napoli' ? [{ id: 'escorrer', label: 'Escorrer a mussarela', secs: 3600 }] : [] });
+    }
     out.push(bakeStep(c));
     return out;
   }
@@ -246,9 +272,9 @@
   RECIPES.push({
     id: 'pizza', ovNative: true,
     meta: { cat: 'Italiano', tipo: 'Massas', ativo: 45, pas: 1685, main: ['Farinha de trigo'], eq: 'Batedeira orbital' },
-    title: 'Massa de pizza na batedeira',
-    menuDesc: 'Napolitana, Nova York, romana fina, de assadeira ou rápida do mesmo dia; de 1 a 12 pizzas.',
-    lede: 'Só a massa, sem molho, para batedeira orbital e cozinha quente. Escolha o estilo e, se quiser, o peso de cada disco. O estilo muda a água, o sal, o azeite, o peso de cada pizza, a fermentação e o forno.',
+    title: 'Pizza na batedeira: massa, molho e queijo',
+    menuDesc: 'Napolitana, Nova York, romana fina, de assadeira ou rápida; massa, molho e queijo, de 1 a 12 pizzas.',
+    lede: 'Massa, molho e queijo para batedeira orbital e cozinha quente. Escolha o estilo e o peso de cada disco: muda a água, o sal, o azeite, o molho, o queijo, a fermentação e o forno. Em “Cobertura”, escolha “Só a massa” se quiser só a base.',
     amount: {
       label: o => 'Quantidade de ' + (STY[o.style] || STY.napoli).unit,
       min: 1, max: 12, step: 1, def: 6, unit: 'un.',
@@ -259,6 +285,7 @@
       { id: 'style', label: 'Estilo de massa', choices: [{ id: 'napoli', label: 'Napolitana' }, { id: 'ny', label: 'Nova York' }, { id: 'romana', label: 'Romana fina' }, { id: 'teglia', label: 'De assadeira (teglia)' }, { id: 'rapida', label: 'Rápida, no mesmo dia' }], def: 'napoli' },
       { id: 'ball', label: 'Peso de cada disco (massa crua)', choices: [{ id: 'auto', label: 'Padrão do estilo' }].concat(BALLS.map(b => ({ id: String(b), label: b + ' g' }))), def: 'auto' },
       { id: 'flour', label: 'Farinha', choices: [{ id: 'f00', label: 'Tipo 00' }, { id: 'bread', label: 'De pão' }, { id: 'ap', label: 'Comum' }], def: 'f00' },
+      { id: 'top', label: 'Cobertura', choices: [{ id: 'full', label: 'Molho e queijo' }, { id: 'none', label: 'Só a massa' }], def: 'full' },
       { id: 'salt', label: 'Sal', choices: [{ id: 'std', label: 'Tradicional' }, { id: 'low', label: 'Reduzido' }], def: 'std' },
       { id: 'room', label: 'Temperatura da cozinha', choices: ROOMS.map(t => ({ id: String(t), label: t + ' °C' })), def: '26' },
       { id: 'wtemp', label: 'Temperatura da água', choices: WATERS.map(t => ({ id: String(t), label: t + ' °C' + (t <= 2 ? ' (com gelo)' : '') })), def: '5' }
@@ -273,7 +300,7 @@
       const n = mixNutri(mixOf(c, false).comps, c.cooked), f = c.perServ / 100;
       c.tiles = [
         { k: 'Rende', v: c.n + ' ' + (c.n === 1 ? c.S.unit.replace(/s$/, '').replace(/oe$/, 'ão') : c.S.unit), s: 'de ' + nf0.format(Math.round(c.dough / (1 + SCRAP) / c.n)) + ' g de massa crua' + (c.diam ? ' · ' + c.diam[0] + ' a ' + c.diam[1] + ' cm' : ' · 30 × 40 cm') },
-        { k: 'Por porção (' + c.S.servTxt + ')', v: nf0.format(n.kcal * f) + ' kcal', s: nf0.format(n.prot * f) + ' g de proteína · ' + nf0.format(n.na * f) + ' mg de sódio, só a massa' }
+        { k: (c.style === 'teglia' ? 'Assadeira inteira' : 'Pizza inteira') + (c.top ? ', com molho e queijo' : ', só a massa'), v: nf0.format(n.kcal * c.perPizza / 100) + ' kcal', s: nf0.format(c.perPizza) + ' g assada · porção (' + c.S.servTxt + '): ' + nf0.format(n.kcal * f) + ' kcal, ' + nf0.format(n.prot * f) + ' g de proteína, ' + nf0.format(n.na * f) + ' mg de sódio' }
       ];
       c.verdicts = verdicts(c, n);
       c.steps = steps(c);
@@ -290,9 +317,9 @@
     ],
     verse: 'Ec 9.7: come com alegria o teu pão. A refeição feita com paciência e partilhada à mesa é dom de Deus, recebido com ação de graças (1Tm 4.4,5). Paciência, aqui, é literal: o tempo de geladeira é o que faz a boa massa.',
     nutri: {
-      eatLabel: 'Massa consumida', of: 'massa assada',
-      intro: 'Informe as gramas de massa já assada, sem molho e cobertura. Some à parte o que vai por cima.',
-      defaultEat: 120,
+      eatLabel: 'Pizza consumida', of: 'pizza assada',
+      intro: 'Informe as gramas de pizza já assada. Com “Cobertura: molho e queijo”, a conta já inclui massa, molho e queijo; outros ingredientes por cima (calabresa, frango, azeitona) entram em “Ingredientes adicionados por você”.',
+      defaultEat: 150,
       options: [{ id: 'enr', label: 'Farinha usada', choices: [{ id: 'off', label: 'Sem enriquecimento' }, { id: 'on', label: 'Enriquecida (ferro e ácido fólico)' }], def: 'off' }],
       hide: ['b2', 'b6'],
       chips(c) {
@@ -304,7 +331,8 @@
       },
       mix(c, no) { return mixOf(c, no.enr === 'on'); },
       fine: [
-        'Só a massa: molho, queijo e cobertura não entram. Perda de água no forno assumida por estilo: napolitana 12%, Nova York e rápida 13%, romana e de assadeira 15%. Na de assadeira, o azeite da forma entra todo na conta.',
+        'Com “Molho e queijo”: massa + tomate pelado + sal do molho + mussarela. Perdas no forno assumidas: massa 12% (napolitana), 13% (Nova York e rápida) ou 15% (romana e de assadeira); molho 30%; queijo 10%. Na de assadeira, o azeite da forma entra todo na conta.',
+        'Molho e queijo por pizza no peso padrão do estilo: napolitana 80 g e 90 g; Nova York 100 g e 130 g; romana 70 g e 80 g; de assadeira 180 g e 200 g; rápida 90 g e 110 g. Mudando o peso do disco, as duas quantidades acompanham. Tomate: USDA, enlatado sem sal; mussarela: USDA, leite integral (627 mg de sódio por 100 g). Mussarela fresca de búfala costuma ter menos sódio: confira o rótulo e, se quiser, edite a quantidade.',
         'Farinha comum: TACO. Farinhas 00 e de pão: energia, carboidratos, proteína e gorduras do USDA (bread flour); minerais e vitaminas da TACO. Fermento seco, azeite e açúcar: USDA. Sem desconto de perdas de vitaminas no forno.',
         'O cálculo parte de farinha sem enriquecimento (a 00 italiana e muitas farinhas da Malásia não são enriquecidas). Farinha brasileira é enriquecida por lei: use o botão, que aplica o mínimo legal (4 mg de ferro e 140 µg de ácido fólico por 100 g).',
         'As quantidades que você editar na tabela entram na conta. %VDR: IN 75/2020 da Anvisa, dieta de 2.000 kcal. Não calculei riboflavina (B2) nem B6.'
