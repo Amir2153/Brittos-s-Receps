@@ -1,10 +1,14 @@
+/* RECEITA: panqueca — família Panquecas (da casa, proteica) · v02 · motor v06 · 2026-12-07 */
+(function () {
+  const cap = f => { const n = RECIPES.length; f(); return RECIPES.splice(n)[0]; };
+  const PQ_CASA = cap(() => {
 /* ===== RECEITA: panqueca — Panquecas americanas fofas ===== */
 (function () {
   const LOT_FLOUR = 120;      /* g de farinha por receita (1 xícara de chá, colher e nivele) */
-  const PER_LOT = 8;          /* panquecas por receita: hipótese a partir das 16 que saíram com o dobro, informado por quem cozinha */
+  const PER_LOT = 8;          /* panquecas por receita: hipótese a partir das 16 que saíram com o dobro, informado pelo Julio */
   const LIQUID = 180;         /* ml de líquido por receita (3/4 de xícara) */
   const YOGURT = 120;         /* g de iogurte por receita (hipótese: um copo de 240 g no dobro) */
-  const COOK_OIL = 2.5;       /* ml de óleo na frigideira por receita (≈ 5 ml no dobro, informado por quem cozinha) */
+  const COOK_OIL = 2.5;       /* ml de óleo na frigideira por receita (≈ 5 ml no dobro, informado pelo Julio) */
   const COOK_LOSS = 0.10;     /* perda de água na frigideira (hipótese) */
   const OIL_DENS = 0.92;      /* g por ml */
   const MILK_DENS = 1.03;     /* g por ml */
@@ -150,7 +154,6 @@
 
   RECIPES.push({
     id: 'panqueca',
-    meta: { cat: 'Indiano', tipo: 'Café da manhã', ativo: 20, pas: 5, main: ['Farinha de trigo', 'Ovo'], eq: 'Frigideira', minOpts: { liquid: 'milk', fat: 'oil' } },
     title: 'Panquecas americanas fofas',
     menuDesc: 'De 120 g a 720 g de farinha, com atta, água e iogurte ou leite.',
     lede: 'Panqueca grossa e fofa de frigideira. Base de uma receita: 120 g de farinha, 1 ovo e 180 ml de líquido, para cerca de 8 panquecas. Escolha a quantidade e as opções e as medidas se ajustam.',
@@ -223,3 +226,47 @@
   });
 })();
 /* ===== FIM DA RECEITA: panqueca ===== */
+
+  });
+  const PROTEICA = dishOf({
+    id: 'proteica', per: 1,
+    meta: { cat: 'Café da manhã', tipo: 'Panquecas', ativo: 20, pas: 10, main: ['Atta', 'Iogurte drenado', 'Ovos'], eq: 'Frigideira antiaderente' },
+    title: 'Panqueca proteica', lede: 'Panqueca de atta integral com iogurte drenado, ovo e claras: mais proteína, pouca gordura. Base por porção (3 panquecas de 12 cm): 40 g de atta, 100 g de iogurte drenado, 1 ovo e 2 claras.',
+    amount: { label: 'Porções (3 panquecas cada)', min: 1, max: 8, step: 1, def: 2, unit: 'porções', ticks: ['1', '4', '8'], presets: [{ label: '1 porção', amount: 1 }, { label: '4 porções', amount: 4 }] },
+    options: [optMetodo('mao'), { id: 'doce', label: 'Açúcar', choices: [{ id: 'sem', label: 'Sem' }, { id: 'com', label: '5 g por porção' }], def: 'sem' }],
+    servings: c => c.amount,
+    ing: [
+      { id: 'atta', name: 'Farinha integral (atta)', q: 40, n: NUT.atta, moist: 10 },
+      { id: 'iogurte', name: 'Iogurte drenado (hung curd)', q: 100, n: NUT.iogurtedrenado },
+      { id: 'ovo', name: 'Ovo (anda)', q: 50, n: NUT.ovo, h: g => H.un(g, 50, 'ovo', 'ovos') },
+      { id: 'clara', name: 'Claras', q: 66, n: NUT.clara, h: g => H.un(g, 33, 'clara', 'claras') },
+      { id: 'fermento', name: 'Fermento químico', q: 2, n: NUT.fermentoquim, h: g => H.ccha(g, 4) },
+      { id: 'acucar', name: 'Açúcar', q: 5, when: o => o.doce === 'com', n: NUT.acucar },
+      { id: 'agua', name: 'Água ou leite desnatado', q: 30, loss: 0.5, moist: 100, n: {}, sub: 'só se a massa ficar grossa' },
+      { id: 'oleo', name: 'Óleo para a frigideira', q: 2, n: NUT.oleo, oil: true, sub: 'espalhado com papel-toalha' }
+    ],
+    steps: c => {
+      const bat = c.o.metodo === 'bat';
+      return [
+        { id: 'massa', title: 'Massa', body: '<ul>' + (bat ? '<li>Na batedeira, com o batedor de arame: ovo, claras e iogurte em velocidade média, 1 minuto.</li><li>Junte atta, fermento' + (c.q.acucar ? ' e açúcar' : '') + ' em velocidade baixa, só até sumir o pó (30 segundos). Bater demais deixa a panqueca borrachuda.</li>'
+          : '<li>Numa tigela, bata com o fouet ovo, claras e iogurte até ficar liso.</li><li>Junte atta, fermento' + (c.q.acucar ? ' e açúcar' : '') + ' e misture só até sumir o pó.</li>') + '<li>Ponto: escorre grosso da concha. Se não escorrer, um pouco de água.</li></ul>' },
+        { id: 'descansa', title: 'Descansar', body: '<ul><li>5 minutos: a atta hidrata e o fermento começa a agir.</li></ul>', timers: [{ id: 'descansa', label: 'Descanso', secs: 300 }] },
+        { id: 'frigideira', title: 'Cozinhar', body: '<ul><li>Frigideira antiaderente em fogo médio-baixo, untada com papel-toalha e óleo.</li><li>1 concha por panqueca. Vire quando aparecerem bolhas que não fecham, uns 2 minutos; mais 1 minuto do outro lado.</li></ul>', timers: [{ id: 'lado1', label: 'Primeiro lado', secs: 120 }, { id: 'lado2', label: 'Segundo lado', secs: 60 }] }
+      ];
+    },
+    eatLabel: 'Panqueca consumida', of: 'panqueca pronta', defaultEat: 230,
+    fine: ['Sem sal: o fermento químico, os ovos e o iogurte já trazem sódio.']
+  });
+  RECIPES.push(familyOf({
+    id: 'panqueca', family: 'Panquecas',
+    meta: { cat: 'Café da manhã', tipo: 'Panquecas', ativo: 20, pas: 10, main: ['Farinha', 'Ovos'], eq: 'Frigideira' },
+    menuDesc: 'Panqueca da casa e panqueca proteica com iogurte drenado.',
+    lede: 'Panquecas em dois jeitos. Escolha a variação: quantidades, passos e nutrição mudam junto, e o histórico guarda o nome do que você fez.',
+    variantsTitle: 'Variação', variantsLede: 'O dia salvo no calendário leva o nome da variação.',
+    variants: [
+      { id: 'casa', label: 'Panqueca da casa', short: 'Da casa', desc: 'Atta ou branca, água com iogurte ou leite.', r: PQ_CASA },
+      { id: 'proteica', label: 'Panqueca proteica', short: 'Proteica', desc: 'Iogurte drenado, ovo e claras.', r: PROTEICA }
+    ]
+  }));
+
+})();

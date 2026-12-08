@@ -1,4 +1,6 @@
-/* ===== RECEITA: iogurte — Iogurte caseiro de leite integral =====
+/* ===== RECEITA: iogurte — Iogurte (família): natural, grego e drenado firme =====
+   v02 · 2026-12-07 · padrão do cartão v06: textura vira variação (natural, grego, drenado 48 a 72 h); a incubação sai do quadro do clima
+   (sala, lado de fora, caixa térmica, garrafa térmica ou forno com lâmpada), com tempo estimado e alertas pela temperatura.
    v01 (29/11/2026). Feito no padrão v02, com o bloco meta do app.
    Lições da primeira tentativa (5 e 6/11/2026, Malásia, 27 a 28 °C): o banho de 43 °C caiu para 36 °C em 3 horas,
    o leite ficou 8 horas sem engrossar e, reaquecido no dia seguinte, coalhou e virou paneer. O cartão foi desenhado em torno disso. */
@@ -11,6 +13,10 @@
   const LACTOSE_USED = 0.25;  /* parte da lactose que as bactérias consomem (hipótese) */
   const WHEY_PLAIN = 0.50;    /* soro retirado no grego, sem leite em pó (hipótese) */
   const WHEY_POWDER = 0.45;   /* soro retirado no grego, com leite em pó (hipótese) */
+  const WHEY_LAB = 0.62, WHEY_LAB_PW = 0.58;   /* soro retirado no drenado firme de 48 a 72 h (hipótese) */
+  /* temperatura de incubação de cada local (°C). Caixa e garrafa: com água quente reposta; forno: lâmpada acesa (meça). */
+  const INC_T = { termica: () => 43, garrafa: () => 42, forno: e => Math.min(e.room + 12, 46), sala: e => e.room, fora: e => e.out };
+  const INC_LABEL = { termica: 'Banho quente (caixa térmica)', garrafa: 'Garrafa ou panela térmica', forno: 'Forno com a lâmpada', sala: 'Na sala, enrolado em toalhas', fora: 'Do lado de fora, enrolado' };
 
   /* Composição por 100 g de ingrediente.
      Leite: rótulo do Farm Fresh integral (por 100 ml, dividido por 1,03); o que o rótulo não traz vem do leite integral da USDA.
@@ -41,11 +47,21 @@
     const spare = pots ? pots * POT_G - starter : 0;
     const raw = milkG + powder + starter;
     const plain = (milkG + powder) * (1 - HEAT_LOSS) + starter;
-    const wheyFrac = o.pw === 'yes' ? WHEY_POWDER : WHEY_PLAIN;
-    const whey = o.style === 'greek' ? plain * wheyFrac : 0;
+    const lab = o.style === 'labneh';
+    const wheyFrac = lab ? (o.pw === 'yes' ? WHEY_LAB_PW : WHEY_LAB) : o.pw === 'yes' ? WHEY_POWDER : WHEY_PLAIN;
+    const whey = o.style === 'greek' || lab ? plain * wheyFrac : 0;
     const final = plain - whey;
-    return { ml, L, milkG, powder, starter, pots, spare, raw, plain, whey, final, greek: o.style === 'greek',
-      pw: o.pw === 'yes', lactel: o.starter === 'lactel', oven: o.inc === 'oven' };
+    /* incubação pelo quadro do clima */
+    const env = st.env || { room: 28, out: 31, place: 'auto' };
+    const ids = ['termica', 'garrafa', 'forno', 'sala', 'fora'];
+    const auto = env.room >= 40 && env.room <= 45 ? 'sala' : env.out >= 40 && env.out <= 45 ? 'fora' : 'termica';
+    const place = env.place === 'auto' || !INC_T[env.place] ? auto : env.place;
+    const T = INC_T[place](env);
+    const k = Math.min(6, Math.max(0.8, fermFactor(Math.min(T, 43), 43, 7)));
+    const hrs = [Math.round(6 * k), Math.round(10 * k)];
+    const refill = env.room >= 28 ? 3 : env.room >= 24 ? 2.5 : 2;
+    return { ml, L, milkG, powder, starter, pots, spare, raw, plain, whey, final, greek: o.style === 'greek' || lab, lab,
+      pw: o.pw === 'yes', lactel: o.starter === 'lactel', oven: place === 'forno', env, ids, auto, place, T, hrs, refill };
   }
 
   function rows(c) {
@@ -92,28 +108,33 @@
       '<li>Despeje na panela e mexa devagar, 10 a 15 voltas. Tampe.</li>' +
       '<li>Não aumente o fermento: mais iogurte não acelera e deixa o resultado mole e ácido.</li>' +
       '</ul>' });
-    s.push({ id: 'incuba', title: c.oven ? 'Incubar no forno com a lâmpada' : 'Incubar no banho quente', body: (c.oven
+    const placeBody = {
+      garrafa: '<ul><li>Escalde a garrafa ou panela térmica com água fervendo por 5 minutos e esvazie.</li><li>Despeje o leite já com o fermento, feche e não abra antes de 6 horas.</li><li>Abriu e está a menos de 38 °C? Passe para o banho quente.</li></ul>',
+      sala: '<ul><li>Panela tampada, enrolada em 2 ou 3 toalhas grossas, num canto sem vento e sem ar-condicionado.</li><li>Só funciona com a sala a <b>38 °C ou mais</b>. Abaixo disso o leite esfria e o fermento quase para.</li></ul>',
+      fora: '<ul><li>Panela tampada, enrolada em toalhas, na sombra e longe de formigas. Sol direto passa de 50 °C e mata o fermento.</li><li>Só funciona com o lado de fora a <b>38 °C ou mais</b>, dia e noite.</li></ul>'
+    };
+    s.push({ id: 'incuba', title: 'Incubar: ' + INC_LABEL[c.place].toLowerCase() + ' (' + nf0.format(c.T) + ' °C)', body: placeBody[c.place] ? placeBody[c.place] + '<p class="tip">Tempo estimado a ' + nf0.format(c.T) + ' °C: <b>' + c.hrs[0] + ' a ' + c.hrs[1] + ' horas</b>.</p>' : ((c.oven
       ? '<ul><li>Antes de pôr a panela, ligue <b>só a lâmpada</b> do forno por 30 minutos e meça o ar lá dentro: precisa ficar entre <b>38 e 43 °C</b>.</li>' +
         '<li>Se passar de 45 °C, deixe a porta entreaberta com uma colher de pau. Se não chegar a 38 °C, troque para o banho quente.</li>' +
         '<li>Panela tampada, enrolada numa toalha, sobre a grade. Meça a cada 3 horas.</li></ul>'
       : '<ul><li>Panela tampada dentro de uma bacia ou caixa térmica com água a <b>45 °C</b> até a altura do leite.</li>' +
         '<li>Cubra tudo com toalha grossa e, se der, ponha dentro do forno desligado e fechado, longe do ventilador.</li>' +
-        '<li>A cada <b>2 a 3 horas</b>: tire cerca de um terço da água e complete com água quente pela borda da bacia, nunca sobre a panela, até voltar a <b>43–45 °C</b>. Nunca acima de 48 °C.</li></ul>') +
-      '<p class="tip">Com a cozinha a 27–28 °C, o banho de 43 °C caiu para 36 °C em 3 horas na primeira tentativa. Por isso a reposição de água é obrigatória, não opcional. Não mexa nem sacuda a panela.</p>',
-      timers: [{ id: 'repoe', label: c.oven ? 'Conferir a temperatura' : 'Repor água quente', secs: 9000 }] });
-    s.push({ id: 'teste', title: 'Conferir às 6 horas', body: '<ul>' +
+        '<li>A cada <b>' + nf1.format(c.refill).replace(',0', '') + ' horas</b> (sala a ' + nf0.format(c.env.room) + ' °C): tire cerca de um terço da água e complete com água quente pela borda da bacia, nunca sobre a panela, até voltar a <b>43–45 °C</b>. Nunca acima de 48 °C.</li></ul>') +
+      '<p class="tip">Com a cozinha a 27–28 °C, o banho de 43 °C caiu para 36 °C em 3 horas na primeira tentativa. Por isso a reposição de água é obrigatória, não opcional. Não mexa nem sacuda a panela.</p>'),
+      timers: c.place === 'termica' || c.oven ? [{ id: 'repoe', label: c.oven ? 'Conferir a temperatura' : 'Repor água quente', secs: Math.round(c.refill * 3600) }] : [] });
+    s.push({ id: 'teste', title: 'Conferir às ' + c.hrs[0] + ' horas', body: '<ul>' +
       '<li>Incline a panela de leve. <b>Pronto:</b> sai em bloco e desgruda da borda, com um pouco de soro claro em cima.</li>' +
-      '<li><b>Ainda mole, mas engrossando:</b> reponha a água quente e dê mais 2 horas. Total normal: 6 a 10 horas.</li>' +
+      '<li><b>Ainda mole, mas engrossando:</b> mantenha o calor e dê mais 2 horas. Total estimado aqui: ' + c.hrs[0] + ' a ' + c.hrs[1] + ' horas.</li>' +
       '<li><b>Igual a leite depois de 8 horas</b> (gosto e textura): o fermento não pegou. Não insista e não reaqueça para recomeçar. Veja as observações.</li>' +
-      '</ul>', timers: [{ id: 'teste', label: 'Até a primeira conferência', secs: 21600 }] });
+      '</ul>', timers: [{ id: 'teste', label: 'Até a primeira conferência', secs: c.hrs[0] * 3600 }] });
     s.push({ id: 'gela', title: c.greek ? 'Gelar e coar' : 'Gelar antes de mexer', body: '<ul>' +
       '<li>Leve à geladeira <b>sem mexer</b> por no mínimo <b>4 horas</b>. Gelado, ele firma mais.</li>' +
       (c.greek
-        ? '<li>Depois, despeje num pano limpo ou filtro de café de papel sobre uma peneira, com uma tigela embaixo, e deixe <b>na geladeira</b> por 4 a 8 horas.</li>' +
+        ? '<li>Depois, despeje num pano limpo ou filtro de café de papel sobre uma peneira, com uma tigela embaixo, e deixe <b>na geladeira</b> por ' + (c.lab ? '<b>48 a 72 horas</b>, trocando a tigela do soro a cada 24 horas. Fica firme como cream cheese' : '4 a 8 horas') + '. Nunca coe fora da geladeira' + (c.env.room > 25 ? ' com a sala a ' + nf0.format(c.env.room) + ' °C' : '') + '.</li>' +
           '<li>Sai cerca de <b>' + nf0.format(c.whey) + ' g</b> de soro. Guarde: serve no lugar da água em massas, chapati e curries.</li>'
         : '<li>Só então mexa, se quiser mais cremoso.</li>') +
       '<li>Dura <b>até 7 dias</b> na geladeira (abaixo de 5 °C).</li>' +
-      '</ul>', timers: [{ id: 'gela', label: 'Geladeira antes de mexer', secs: 14400 }] });
+      '</ul>', timers: c.lab ? [{ id: 'gela', label: 'Geladeira antes de coar', secs: 14400 }, { id: 'coar', label: 'Coar na geladeira (mínimo)', secs: 172800 }] : [{ id: 'gela', label: 'Geladeira antes de mexer', secs: 14400 }] });
     s.push({ id: 'guarda', title: 'Guardar o fermento da próxima leva', body: '<ul>' +
       '<li>Antes de comer, separe <b>' + nf0.format(c.starter) + ' g</b> num potinho limpo e tampado.</li>' +
       '<li>Use em até 7 dias. Com fermento caseiro dá para fazer de 4 a 6 levas antes de voltar ao Lactel.</li>' +
@@ -134,8 +155,16 @@
 
   RECIPES.push({
     id: 'iogurte',
-    meta: { cat: 'Indiano', tipo: 'Laticínios', ativo: 35, pas: 600, main: ['Leite integral'], eq: 'Panela e termômetro', minOpts: { pw: 'no', style: 'natural' } },
-    title: 'Iogurte caseiro de leite integral',
+    meta: { cat: 'Indiano', tipo: 'Laticínios', ativo: 35, pas: 600, main: ['Leite integral'], eq: 'Panela e termômetro', minOpts: { pw: 'no' } },
+    family: 'Iogurte',
+    title: 'Iogurte',
+    variantsTitle: 'Qual iogurte hoje?',
+    variantsLede: 'Todos partem de leite aquecido a 85–90 °C e fermento a 43–45 °C. A variação muda só o quanto se coa depois.',
+    variants: [
+      { id: 'natural', label: 'Natural', short: 'firme, de colher', desc: 'O iogurte como sai da panela, sem coar.', opts: { style: 'natural' } },
+      { id: 'grego', label: 'Grego', short: 'coado 4 a 8 h', desc: 'Coado na geladeira até perder cerca de metade do peso em soro: cremoso e com o dobro de proteína.', opts: { style: 'greek' } },
+      { id: 'drenado', label: 'Drenado firme', short: 'coado 48 a 72 h', desc: 'Coado por 2 a 3 dias, firme como cream cheese (labneh). Usado no lugar do cream cheese no salmon bake.', opts: { style: 'labneh' } }
+    ],
     menuDesc: 'De 500 ml a 4 L de leite, natural ou grego, para cozinha quente e úmida.',
     lede: 'Iogurte firme feito em casa com leite integral e um pouco de iogurte natural como fermento. Base: 30 g de fermento por litro, leite a 85–90 °C por 10 minutos e incubação a 43–45 °C, com reposição de calor para o clima da Malásia.',
     amount: {
@@ -146,10 +175,11 @@
     },
     options: [
       { id: 'pw', label: 'Leite em pó', choices: [{ id: 'no', label: 'Sem' }, { id: 'yes', label: 'Com (mais firme)' }], def: 'no' },
-      { id: 'style', label: 'Textura', choices: [{ id: 'natural', label: 'Natural' }, { id: 'greek', label: 'Grego (coado)' }], def: 'natural' },
-      { id: 'starter', label: 'Fermento', choices: [{ id: 'lactel', label: 'Pote Lactel' }, { id: 'home', label: 'Seu iogurte' }], def: 'lactel' },
-      { id: 'inc', label: 'Incubação', choices: [{ id: 'bath', label: 'Banho quente' }, { id: 'oven', label: 'Forno com lâmpada' }], def: 'bath' }
+      { id: 'style', v: ['-'], label: 'Textura', choices: [{ id: 'natural', label: 'Natural' }, { id: 'greek', label: 'Grego (coado)' }, { id: 'labneh', label: 'Drenado firme' }], def: 'natural' },
+      { id: 'starter', label: 'Fermento', choices: [{ id: 'lactel', label: 'Pote Lactel' }, { id: 'home', label: 'Seu iogurte' }], def: 'lactel' }
     ],
+    climate: { title: 'Antes de começar: temperatura', lede: 'Meça a sala e o lado de fora. O iogurte precisa de 40 a 45 °C por 6 a 10 horas; o cartão escolhe onde incubar, estima o tempo e avisa quando o lugar não serve.',
+      placeLabel: 'Onde vai incubar', places: ['termica', 'garrafa', 'forno', 'sala', 'fora'], labels: INC_LABEL, temp: (e, id) => INC_T[id](e) },
     compute(st) {
       const c = calc(st);
       c.opts = st.opts;
@@ -163,6 +193,20 @@
         { k: 'Porção de 200 g', v: nf0.format(n.prot * f) + ' g de proteína', s: nf0.format(n.kcal * f) + ' kcal · ' + nf0.format(n.na * f) + ' mg de sódio' }
       ];
       c.verdict = verdict(c);
+      {
+        const out = [], tips = [], T = c.T;
+        if (T > 46) out.push({ cls: 'crit', pill: 'Quente demais', title: nf0.format(T) + ' °C mata o fermento', desc: 'Acima de 46 °C as bactérias do iogurte morrem. Deixe a porta do forno entreaberta ou escolha o banho quente.' });
+        else if (T >= 40) out.push({ cls: 'good', pill: 'Ideal', title: 'Incubar a ' + nf0.format(T) + ' °C', desc: 'Faixa certa (40 a 45 °C). Tempo estimado: ' + c.hrs[0] + ' a ' + c.hrs[1] + ' horas.' });
+        else if (T >= 37) out.push({ cls: 'warn', pill: 'Morno', title: 'Incubar a ' + nf0.format(T) + ' °C', desc: 'Funciona, mas demora: ' + c.hrs[0] + ' a ' + c.hrs[1] + ' horas, e sai mais azedo. Prefira o banho quente.' });
+        else out.push({ cls: 'crit', pill: 'Frio demais', title: nf0.format(T) + ' °C não faz iogurte', desc: 'Abaixo de 37 °C o fermento quase para, e o leite fica horas em temperatura de risco. Foi isso que derrubou a primeira tentativa. Escolha o banho quente ou a garrafa térmica.' });
+        const e = c.env;
+        tips.push('Sala a ' + nf0.format(e.room) + ' °C e lado de fora a ' + nf0.format(e.out) + ' °C: ' + (Math.max(e.room, e.out) >= 40 ? 'dá para incubar sem fonte de calor, bem enrolado.' : 'nenhum dos dois chega aos 40 °C, então o iogurte precisa de uma fonte de calor (banho quente, garrafa térmica ou forno com a lâmpada).'));
+        if (c.place === 'termica') tips.push('Banho quente: reponha a água a cada <b>' + nf1.format(c.refill).replace(',0', '') + ' horas</b>. Quanto mais fria a sala, mais rápido o banho perde calor.');
+        if (c.place === 'forno') tips.push('Forno com a lâmpada: estimativa de ' + nf0.format(T) + ' °C (sala + 12 °C). Meça o ar lá dentro antes de pôr a panela: o certo é 38 a 43 °C.');
+        tips.push('Para esfriar o leite de 90 °C a 43–45 °C: banho de água ' + (e.room >= 27 ? 'com gelo (a água da torneira está morna)' : 'fria da torneira') + ', mexendo. Meça dentro do leite.');
+        if (c.greek && e.room > 25) tips.push('Coar sempre na geladeira: com a sala a ' + nf0.format(e.room) + ' °C, o iogurte azeda e estraga fora dela.');
+        c.climate = out; c.climateTips = tips; c.placeAuto = c.auto;
+      }
       c.steps = steps(c);
       return c;
     },

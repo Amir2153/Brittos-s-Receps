@@ -1,3 +1,7 @@
+/* RECEITA: ovos — família Ovos (mexidos, cozidos) · v02 · motor v06 · 2026-12-07 */
+(function () {
+  const cap = f => { const n = RECIPES.length; f(); return RECIPES.splice(n)[0]; };
+  const OV_MEXIDOS = cap(() => {
 /* ===== RECEITA: ovos — Ovos mexidos: controle de fogo e gordura =====
    v01 · 2026-11-29 · Primeiro projeto do Professor de Culinária (chat de 07/11/2026). */
 (function () {
@@ -219,3 +223,37 @@
   });
 })();
 /* ===== FIM DA RECEITA: ovos ===== */
+
+  });
+  const COZIDO = dishOf({
+    id: 'cozido', per: 1,
+    meta: { cat: 'Café da manhã', tipo: 'Ovos', ativo: 3, pas: 12, main: ['Ovo'], eq: 'Panela' },
+    title: 'Ovos cozidos', lede: 'Ovo que entra na água já fervendo e vai para o banho de gelo: tempo exato, gema no ponto e casca que solta.',
+    amount: { label: 'Ovos', min: 1, max: 12, step: 1, def: 4, unit: 'ovos', ticks: ['1', '6', '12'], presets: [{ label: '2 ovos', amount: 2 }, { label: '6 ovos', amount: 6 }] },
+    options: [{ id: 'ponto', label: 'Ponto da gema', choices: [{ id: 'mole', label: 'Mole · 6 min' }, { id: 'cremosa', label: 'Cremosa · 8 min' }, { id: 'dura', label: 'Dura · 11 min' }], def: 'cremosa' }],
+    servings: c => Math.max(1, Math.round(c.q.ovo / 100)), naCheck: false, totalName: 'Peso dos ovos sem casca',
+    ing: [{ id: 'ovo', name: 'Ovos grandes (anda)', sub: 'sem casca, cerca de 50 g cada', q: 50, n: NUT.ovo, h: g => H.un(g, 50, 'ovo', 'ovos') }],
+    tiles: c => [{ k: 'Tempo na água', v: ({ mole: 6, cremosa: 8, dura: 11 })[c.o.ponto] + ' min', s: 'a partir do momento em que o ovo entra' }, { k: 'Por ovo', v: nf0.format(c.kcalP / 2) + ' kcal', s: nf0.format(c.protP / 2) + ' g de proteína' }],
+    steps: c => {
+      const m = ({ mole: 6, cremosa: 8, dura: 11 })[c.o.ponto];
+      return [
+        { id: 'ferve', title: 'Ferver a água', body: '<ul><li>Água suficiente para cobrir os ovos com 2 dedos. Fervura forte.</li><li>Ovos direto da geladeira: o tempo já conta com isso.</li></ul>' },
+        { id: 'coze', title: 'Cozinhar', body: '<ul><li>Baixe os ovos com uma escumadeira, um a um, e abaixe para fervura leve.</li><li><b>' + m + ' minutos</b>.</li></ul>', timers: [{ id: 'coze', label: 'Ovos', secs: m * 60 }] },
+        { id: 'gelo', title: 'Banho de gelo', body: '<ul><li>Para água com gelo por <b>3 minutos</b>: para o cozimento e solta a casca.</li><li>Descasque começando pela parte larga.</li></ul>', timers: [{ id: 'gelo', label: 'Gelo', secs: 180 }] }
+      ];
+    },
+    eatLabel: 'Ovo consumido (sem casca)', of: 'ovo cozido', defaultEat: 100, chips: c => [{ label: '1 ovo · 50 g', g: 50 }, { label: '2 ovos · 100 g', g: 100 }, { label: '3 ovos · 150 g', g: 150 }]
+  });
+  RECIPES.push(familyOf({
+    id: 'ovos', family: 'Ovos',
+    meta: { cat: 'Café da manhã', tipo: 'Ovos', ativo: 5, pas: 5, main: ['Ovo'], eq: 'Frigideira ou panela' },
+    menuDesc: 'Ovos mexidos no ponto e ovos cozidos com tempo exato.',
+    lede: 'Ovos em dois jeitos. Escolha a variação: quantidades, passos e nutrição mudam junto, e o histórico guarda o nome do que você fez.',
+    variantsTitle: 'Variação', variantsLede: 'O dia salvo no calendário leva o nome da variação.',
+    variants: [
+      { id: 'mexidos', label: 'Ovos mexidos', short: 'Mexidos', desc: 'Fogo controlado, clássico ou cremoso.', r: OV_MEXIDOS },
+      { id: 'cozido', label: 'Ovos cozidos', short: 'Cozidos', desc: 'Mole, cremosa ou dura, com banho de gelo.', r: COZIDO }
+    ]
+  }));
+
+})();

@@ -1,3 +1,7 @@
+/* RECEITA: aveia — família Aveia · v02 · motor v06 · 2026-12-07 */
+(function () {
+  const cap = f => { const n = RECIPES.length; f(); return RECIPES.splice(n)[0]; };
+  const AV_MINGAU = cap(() => {
 /* ===== RECEITA: aveia — Aveia com leite (mingau de aveia) =====
    v01 · 2026-12-07 · padrão do cartão v05 (motor v05: quantidades editáveis nativas, extras, mínimos, itens adicionados).
    Base por porção: 40 g de aveia, cerca de 200 ml de líquido e 0,3 g de sal. Sem açúcar, manteiga ou óleo.
@@ -362,3 +366,13 @@
   });
 })();
 /* ===== FIM DA RECEITA: aveia ===== */
+
+  });
+  RECIPES.push(familyOf({
+    id: 'aveia', family: 'Aveia',
+    meta: AV_MINGAU.meta, menuDesc: AV_MINGAU.menuDesc,
+    lede: AV_MINGAU.lede, variantsTitle: 'Variação', variantsLede: 'O dia salvo no calendário leva o nome da variação.',
+    variants: [{ id: 'mingau', label: AV_MINGAU.title, short: 'Mingau', desc: 'Aveia cozida no leite, com mel opcional.', r: AV_MINGAU }]
+  }));
+
+})();

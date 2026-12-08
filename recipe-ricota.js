@@ -1,4 +1,6 @@
-/* ===== RECEITA: ricota — Ricota caseira de leite fresco =====
+/* ===== RECEITA: ricota — Ricota (família): firme, mole, pasta para pão e paneer =====
+   v03 · 2026-12-07 · padrão do cartão v06: o ponto vira variação, com o paneer prensado como nova variação;
+   quadro do clima para escorrer e prensar; processador ou à mão na pasta.
    v02 · 2026-12-07 · padrão do cartão v05 (variações em `extras`, mínimos, linhas fundamentais com caixa "Usar",
    vários veredictos e quantidades editáveis nativas: `ovNative`). Substitui a v01 (29/11/2026).
    Base: 40 ml de ácido por litro de leite; sal 0,5% sobre a ricota escorrida (opcional). */
@@ -21,7 +23,7 @@
       n: { kcal: 138, carb: 5.14, sugar: 0.31, prot: 11.39, fat: 7.91, sat: 4.927, mono: 2.314, poly: 0.26, trans: 0, chol: 31, fiber: 0,
         na: 45, ca: 272, fe: 0.44, mg: 15, p: 183, k: 125, zn: 1.34, cu: 0.034, mn: 0.01, b1: 0.021, b2: 0.185, b3: 0.078, b6: 0.02, fol: 13 } }
   };
-  const MOIST_DELTA = { soft: 3, firm: -4, paste: -4 };   /* umidade final, em pontos sobre a base da tabela */
+  const MOIST_DELTA = { soft: 3, firm: -4, paste: -4, paneer: -16 };   /* umidade final, em pontos sobre a base da tabela */
 
   const YOGS_N = { kcal: 42, carb: 6, sugar: 6, prot: 4, fat: 0.2, sat: 0.1, mono: 0.05, poly: 0.01, trans: 0, chol: 2, fiber: 0,
     na: 50, ca: 140, fe: 0.05, mg: 12, p: 110, k: 170, zn: 0.6, cu: 0.01, mn: 0.01, b1: 0.03, b2: 0.2, b3: 0.1, b6: 0.04, fol: 7 };
@@ -100,7 +102,9 @@
     ].concat(X.map(e => ({ g: x[e.id] * (e.ml ? (e.id === 'azeite' ? 0.92 : 1) : 1), moist: e.moist, n: e.n, label: e.label })));
     const finalG = comps.reduce((s, p) => s + p.g, 0);
     const heatMin = Math.round(6 + 6 * L);
-    return { o, m, moist, tex, paste, b0, x, L, xs, on, use, skip, comps, finalG: finalG || 1, real: finalG, heatMin };
+    const env = st.env || { room: 28, out: 31, place: 'auto' }, room = env.room, hot = room > 25;
+    const place = env.place === 'auto' ? (hot ? 'geladeira' : 'sala') : env.place;
+    return { o, m, moist, tex, paste, b0, x, L, xs, on, use, skip, comps, finalG: finalG || 1, real: finalG, heatMin, env, room, hot, place, mao: o.metodo === 'mao' };
   }
 
   function mixOf(c) { return { comps: c.comps.map(p => ({ g: p.g, moist: p.moist, n: p.n })), cookedG: c.finalG }; }
@@ -179,12 +183,17 @@
       '<li>Transfira os coalhos com escumadeira para o pano. ' + (x.whey ? '<b>Guarde ' + nf0.format(x.whey) + ' ml de soro</b> para a pasta.' : 'Guarde o soro se quiser usá-lo.') + '</li>' +
       (soft ? '<li>Escorra <b>15 minutos</b> em temperatura ambiente: ricota mole e úmida, para comer de colher ou cozinhar.</li>'
         : '<li>Escorra <b>15 minutos</b> fora e depois leve à <b>geladeira</b>, coberta, por <b>2 a 24 horas</b>. Quanto mais tempo, mais seca e firme.</li>') +
-      '<li>No calor da Malásia, não deixe fora da geladeira por mais de 1 hora.</li>' +
+      '<li>' + (c.hot ? 'Sala a ' + nf0.format(c.room) + ' °C: não deixe fora da geladeira por mais de 1 hora.' : 'Não deixe fora da geladeira por mais de 2 horas.') + '</li>' +
       '</ul>', timers: soft ? [{ id: 'escorre', label: 'Escorrer', secs: 900 }] : [{ id: 'escorre', label: 'Escorrer fora', secs: 900 }, { id: 'gela', label: 'Geladeira (mínimo)', secs: 7200 }] });
+    if (c.tex === 'paneer') s.push({ id: 'prensa', title: 'Prensar (paneer)', body: '<ul>' +
+      '<li>Logo depois de escorrer, ainda morno, feche o pano em trouxinha, torça para tirar o soro e achate num bloco de 2 a 3 cm.</li>' +
+      '<li>Ponha um prato por cima e um peso de <b>2 a 3 kg</b> (panela com água) por <b>1 a 2 horas</b>' + (c.hot ? ', <b>dentro da geladeira</b> (sala a ' + nf0.format(c.room) + ' °C)' : '') + '.</li>' +
+      '<li>Corte em cubos. Paneer não derrete: vai em curry, grelhado na tawa ou no espeto.</li></ul>',
+      timers: [{ id: 'prensa', label: 'Prensa', secs: 3600 }] });
     const tem = xs.map(e => e.label + ' (' + nf0.format(x[e.id]) + (e.ml ? ' ml' : ' g') + ')');
     if (c.paste) {
       s.push({ id: 'bate', title: 'Bater a pasta', body: '<ul>' +
-        '<li>No processador ou mixer, bata a ricota com <b>' + nf0.format(x.yog) + ' g</b> de iogurte' + (x.salt ? ' e <b>' + nf0.format(x.salt) + ' g</b> de sal' : '') + ' por <b>1 a 2 minutos</b>.</li>' +
+        '<li>' + (c.mao ? 'Com um garfo e depois um batedor de arame (fouet), amasse e bata com força por 3 a 4 minutos' : 'No processador ou mixer, bata') + ' a ricota com <b>' + nf0.format(x.yog) + ' g</b> de iogurte' + (x.salt ? ' e <b>' + nf0.format(x.salt) + ' g</b> de sal' : '') + ' por <b>1 a 2 minutos</b>.</li>' +
         '<li>Junte o soro aos poucos, até <b>' + nf0.format(x.whey) + ' ml</b>, parando quando chegar à textura de requeijão.</li>' +
         (tem.length ? '<li>No fim, junte ' + tem.join(', ') + ' e pulse 3 ou 4 vezes, só para misturar' + (x.ervas || x.coentro ? ' (bater muito deixa as ervas verdes demais)' : '') + '.</li>' : '') +
         '<li>Na colher não fica lisa: precisa bater.</li></ul>' });
@@ -201,6 +210,16 @@
 
   RECIPES.push({
     id: 'ricota',
+    family: 'Ricota',
+    variantsTitle: 'Qual ricota hoje?',
+    variantsLede: 'Todas partem de leite a 85–90 °C e um ácido (limão ou vinagre). Muda só quanto se escorre, se bate ou se prensa.',
+    variants: [
+      { id: 'firme', label: 'Ricota firme', short: 'escorrida na geladeira', desc: 'Escorrida 2 a 24 horas na geladeira: fatia e esfarela.', opts: { texture: 'firm' } },
+      { id: 'mole', label: 'Ricota mole', short: 'de colher', desc: 'Escorrida só 15 minutos: úmida, para comer de colher ou cozinhar.', opts: { texture: 'soft' } },
+      { id: 'pasta', label: 'Pasta para pão', short: 'com iogurte e soro', desc: 'Ricota batida com iogurte e um pouco de soro até a textura de requeijão.', opts: { texture: 'paste' } },
+      { id: 'paneer', label: 'Paneer', short: 'prensado, em cubos', desc: 'O mesmo coalho, prensado com peso por 1 a 2 horas: firme, corta em cubos e não derrete.', opts: { texture: 'paneer', salt: 'none' } }
+    ],
+    climate: { title: 'Antes de começar: temperatura', lede: 'A sala decide quanto tempo o coalho pode ficar fora da geladeira ao escorrer e prensar.', placeLabel: 'Onde vai escorrer', places: ['sala', 'geladeira'] },
     ovNative: true,
     meta: { cat: 'Brasileiro', tipo: 'Laticínios', ativo: 20, pas: 145, main: ['Leite'], eq: 'Panela de fundo grosso',
       minOpts: { minimal: '1', texture: 'firm', salt: 'none' } },
@@ -216,7 +235,8 @@
     options: [
       { id: 'milk', label: 'Leite', choices: [{ id: 'whole', label: 'Integral' }, { id: 'semi', label: 'Semidesnatado' }], def: 'whole' },
       { id: 'acid', label: 'Ácido', choices: [{ id: 'lemon', label: 'Limão' }, { id: 'white', label: 'Vinagre branco' }, { id: 'apple', label: 'Vinagre de maçã' }], def: 'lemon' },
-      { id: 'texture', label: 'Ponto', choices: [{ id: 'soft', label: 'Mole' }, { id: 'firm', label: 'Firme' }, { id: 'paste', label: 'Pasta p/ pão' }], def: 'firm' },
+      { id: 'texture', v: ['-'], label: 'Ponto', choices: [{ id: 'soft', label: 'Mole' }, { id: 'firm', label: 'Firme' }, { id: 'paste', label: 'Pasta p/ pão' }, { id: 'paneer', label: 'Paneer' }], def: 'firm' },
+      { id: 'metodo', v: ['pasta'], label: 'Como vai bater a pasta', choices: [{ id: 'bat', label: 'Processador ou mixer' }, { id: 'mao', label: 'À mão' }], def: 'bat' },
       { id: 'salt', label: 'Sal', choices: [{ id: 'light', label: 'Leve (0,5%)' }, { id: 'none', label: 'Sem sal' }], def: 'light' }
     ],
     extras: {
@@ -255,6 +275,14 @@
         { k: 'Por 30 g (2 colheres)', v: nf0.format(n.kcal * 0.3) + ' kcal', s: nf0.format(n.prot * 0.3) + ' g de proteína · ' + nf0.format(n.na * 0.3) + ' mg de sódio' }
       ];
       c.verdicts = verdicts(c, n);
+      {
+        const out = [], tips = [];
+        if (c.hot) out.push({ cls: 'warn', pill: 'Sala quente', title: 'Sala a ' + nf0.format(c.room) + ' °C', desc: 'Acima de 25 °C o coalho estraga rápido: escorra só os primeiros 15 minutos fora e o resto na geladeira' + (c.tex === 'paneer' ? ', inclusive a prensa' : '') + '.' });
+        else out.push({ cls: 'good', pill: 'Fresca', title: 'Sala a ' + nf0.format(c.room) + ' °C', desc: 'Dá para escorrer até 1 a 2 horas fora da geladeira antes de guardar.' });
+        if (c.place === 'sala' && c.hot && c.tex !== 'soft') tips.push('Você escolheu escorrer na sala: limite a 1 hora e termine na geladeira.');
+        tips.push('Leite tirado da geladeira leva uns ' + nf0.format(c.heatMin) + ' minutos até 85 °C; ' + (c.room >= 28 ? 'com a sala quente, pode começar com o leite em temperatura ambiente por 20 minutos.' : 'não precisa esperar ele esquentar fora.'));
+        c.climate = out; c.climateTips = tips; c.placeAuto = c.hot ? 'geladeira' : 'sala';
+      }
       c.steps = steps(c);
       return c;
     },

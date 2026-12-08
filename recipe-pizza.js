@@ -1,4 +1,6 @@
-/* ===== RECEITA: pizza — Pizza na batedeira (massa, molho e queijo) =====
+/* ===== RECEITA: pizza — Pizza (família): massa, molho e queijo =====
+   v04 · 2026-12-07 · padrão do cartão v06: os cinco estilos viram variações; temperatura da sala e de fora pelo quadro do clima
+   (água calculada, local e tempos de fermentação); batedeira ou à mão.
    v03 · 2026-12-06 · molho, sal do molho e queijo por estilo; calorias da pizza completa.
    v02 · 2026-12-04 · padrão do cartão v05 (motor v05, ovNative).
    Substitui a v01 (só napolitana). Cinco estilos: napolitana, Nova York, romana fina, de assadeira (teglia) e rápida do mesmo dia.
@@ -84,20 +86,25 @@
     const dough = x.flour + x.water + x.salt + x.yeast + x.oil + x.sugar;
     const lots = x.flour > LOT_MAX ? Math.ceil(x.flour / LOT_SPLIT) : 1;
     const perFlour = x.flour / lots;
-    const tier = perFlour < 250 ? 'small' : perFlour <= 900 ? 'ok' : perFlour <= LOT_MAX ? 'limit' : 'split';
+    const tier = o.metodo === 'mao' ? (x.flour > 1000 ? 'hsplit' : 'hand') : perFlour < 250 ? 'small' : perFlour <= 900 ? 'ok' : perFlour <= LOT_MAX ? 'limit' : 'split';
     const pieceRaw = dough * (1 - SCRAP / (1 + SCRAP)) / n;
     const doughCooked = dough * (1 - S.loss) + x.panoil * OIL_D;
     const cooked = Math.max(1, doughCooked + x.sauce * SAUCE_Y + x.ssalt + x.cheese * CHEESE_Y);
     const perPizza = cooked / n, perServ = perPizza * S.serv;
     /* temperatura: farinha = cozinha; massa final estimada e água recomendada para 24 °C */
-    const room = Number(o.room) || REF_ROOM, wt = Number(o.wtemp);
-    const fr = FRICTION[o.style] || 14;
-    const doughT = (2 * room + (isFinite(wt) ? wt : 5) + fr) / 3;
+    const env = st.env || { room: REF_ROOM, out: REF_ROOM, place: 'auto' }, mao = o.metodo === 'mao';
+    const room = env.room;
+    const fr = mao ? 4 : (FRICTION[o.style] || 14);
     const waterRec = 3 * TARGET - 2 * room - fr;
+    const wt = Math.round(Math.max(1, Math.min(35, waterRec)));
+    const doughT = (2 * room + wt + fr) / 3;
+    const auto = bestPlace(env, ['sala', 'fora', 'forno'], 23, 27);
+    const place = env.place === 'auto' || !PLACES[env.place] || env.place === 'geladeira' ? auto : env.place;
+    const Tf = placeTemp(env, place), where = PLACES[place].label.toLowerCase() + ', ' + nf0.format(Tf) + ' °C';
     /* tempo de fermentação: cada 8 °C dobra ou divide pela metade; referência 26 °C. Usa a média entre massa e cozinha. */
-    const tf = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - (room + doughT) / 2) / 8)));
-    const tA = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - room) / 8)));
-    return { room, wt, doughT, waterRec, tf, tA, o, S, F, n, ball, diam, hyd, x, b0, use, dough, lots, perFlour, tier, pieceRaw, top, doughCooked, cooked, perPizza, perServ, style: o.style || 'napoli', fresh: o.yeast === 'fresh' };
+    const tf = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - (Tf + doughT) / 2) / 8)));
+    const tA = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - Tf) / 8)));
+    return { env, mao, auto, place, Tf, where, fr, room, wt, doughT, waterRec, tf, tA, o, S, F, n, ball, diam, hyd, x, b0, use, dough, lots, perFlour, tier, pieceRaw, top, doughCooked, cooked, perPizza, perServ, style: o.style || 'napoli', fresh: o.yeast === 'fresh' };
   }
 
   function mixOf(c, enr) {
@@ -142,7 +149,9 @@
       small: { cls: 'warn', pill: 'Atenção', title: 'Pouca massa para o gancho', desc: 'Com menos de 250 g de farinha o gancho pode girar sem pegar a massa. Pare e raspe a tigela a cada 2 minutos, ou sove à mão.' },
       ok: { cls: 'good', pill: 'Tranquilo', title: 'Cabe numa leva só na batedeira', desc: 'Tigela de 4 a 5 litros. Referência geral: o manual da sua batedeira manda no limite de farinha para massa pesada.' },
       limit: { cls: 'warn', pill: 'No limite', title: 'Quase a capacidade da batedeira', desc: 'Só em tigela de 6 litros ou mais, sem passar da velocidade 2. Se o motor esquentar ou a batedeira “pular”, divida em dois lotes.' },
-      split: { cls: 'crit', pill: 'Divida', title: 'Faça ' + c.lots + ' lotes de ' + lotG + ' g de farinha', desc: 'Passa do que a batedeira orbital aguenta. Use a coluna “Por lote”; depois da sova, junte tudo.' }
+      split: { cls: 'crit', pill: 'Divida', title: 'Faça ' + c.lots + ' lotes de ' + lotG + ' g de farinha', desc: 'Passa do que a batedeira orbital aguenta. Use a coluna “Por lote”; depois da sova, junte tudo.' },
+      hand: { cls: 'good', pill: 'À mão', title: 'Sova na bancada', desc: 'Bancada limpa e seca, sem farinha extra. A massa gruda no começo: use o raspador e insista.' },
+      hsplit: { cls: 'warn', pill: 'À mão', title: 'Sove em partes de até 1 kg de farinha', desc: 'Mais que isso cansa e esquenta a massa. Sove cada parte e junte tudo para a fermentação.' }
     }[c.tier]);
     const f = c.perServ / 100, na = n.na * f, oilMl = (c.x.oil + c.x.panoil * OIL_D) / OIL_D / c.n * c.S.serv;
     v.push({ cls: na <= NA_LIMIT ? 'good' : 'warn', pill: na <= NA_LIMIT ? 'Dentro da meta' : 'Acima da meta', title: '≈ ' + nf0.format(na) + ' mg de sódio por porção' + (c.top ? ', com molho e queijo' : ', só na massa'),
@@ -152,10 +161,10 @@
       const T = c.doughT, rec = c.waterRec, recTxt = rec < 1 ? 'a água precisa estar o mais fria possível, com gelo (perto de 2 °C)' : 'use água a cerca de ' + nf0.format(Math.min(30, rec)) + ' °C';
       const ok = T >= 23 && T <= 26;
       v.push({ cls: ok ? 'good' : T > 28 || T < 20 ? 'crit' : 'warn', pill: ok ? 'Temperatura certa' : T > 26 ? 'Massa quente' : 'Massa fria',
-        title: 'Massa sai da batedeira por volta de ' + nf0.format(T) + ' °C',
-        desc: 'Cozinha a ' + c.room + ' °C e água a ' + c.wt + ' °C. Para a massa sair a 24 °C, ' + recTxt + '.' +
+        title: 'Massa sai da sova por volta de ' + nf0.format(T) + ' °C',
+        desc: 'Sala a ' + nf0.format(c.room) + ' °C e água a ' + c.wt + ' °C' + (c.mao ? ' (sova à mão)' : '') + '. Para a massa sair a 24 °C, ' + recTxt + '.' +
           (rec < 1 && T > 26 ? ' Mesmo assim fica quente: ponha a farinha 30 minutos na geladeira antes, use água com gelo e pare a sova no limite inferior.' : '') +
-          ' Fermentação ajustada à cozinha: tempos ' + (c.tf > 1.05 ? 'mais longos' : c.tf < 0.95 ? 'mais curtos' : 'normais') + ' nos passos. Estimativa: confirme com o termômetro na massa.' });
+          ' Fermentação ajustada ao local (' + c.where + '): tempos ' + (c.tf > 1.05 ? 'mais longos' : c.tf < 0.95 ? 'mais curtos' : 'normais') + ' nos passos. Estimativa: confirme com o termômetro na massa.' });
     }
     if (c.ball !== c.S.ball) {
       const r = c.ball / c.S.ball;
@@ -191,11 +200,23 @@
     const out = [];
     const wTeg = s === 'teglia' ? p(x.water) * 0.9 : p(x.water);
     out.push({ id: 'mont', title: 'Montar a tigela', body: lotNote + '<ul>' +
-      '<li>Encaixe o <b>gancho de massa</b>. Não use a pá chata nem o batedor de claras.</li>' +
+      (c.mao ? '<li>Tigela grande, raspador e bancada limpa e seca.</li>' : '<li>Encaixe o <b>gancho de massa</b>. Não use a pá chata nem o batedor de claras.</li>') +
       '<li>Na tigela, pese <b>' + g0(wTeg) + '</b> de água a <b>' + c.wt + ' °C</b>' + (c.wt <= 8 ? ', com gelo. O gelo conta no peso; se sobrar gelo inteiro, tire e complete com água gelada até o mesmo peso' : '') + '. Confira com o termômetro.</li>' +
       (s === 'teglia' ? '<li>Separe num copo os outros <b>' + g0(p(x.water) * 0.1) + '</b> de água: entram no fim da sova.</li>' : '') +
       (x.salt ? '<li>Junte <b>' + gs(p(x.salt)) + '</b> de sal' + (x.sugar ? ' e <b>' + g0(p(x.sugar)) + '</b> de açúcar' : '') + ' e mexa até dissolver.</li>' : '') +
-      '</ul><p class="tip">Com cozinha a ' + c.room + ' °C e água a ' + c.wt + ' °C, a massa deve sair da batedeira por volta de <b>' + nf0.format(c.doughT) + ' °C</b> (ideal 23 a 25 °C). A sova esquenta a massa: por isso a água fria.</p>' });
+      '</ul><p class="tip">Com a sala a ' + nf0.format(c.room) + ' °C e água a ' + c.wt + ' °C, a massa deve sair da sova por volta de <b>' + nf0.format(c.doughT) + ' °C</b> (ideal 23 a 25 °C). A sova esquenta a massa: por isso a água fria.</p>' });
+    if (c.mao) {
+      out.push({ id: 'inc', title: 'Incorporar à mão', body: '<ul>' +
+        '<li>Junte cerca de <b>' + g0(p(x.flour) * 0.1) + '</b> da farinha à água e mexa até virar um creme ralo.</li>' +
+        (x.yeast ? '<li>Junte o fermento (<b>' + gs(p(x.yeast) * (c.fresh ? 3 : 1)) + (c.fresh ? ' de fresco, esfarelado' : '') + '</b>) e depois o resto da farinha aos poucos, misturando com a mão em garra.</li>' : '<li>Junte o resto da farinha aos poucos.</li>') +
+        '<li>Quando não houver farinha seca, cubra e descanse <b>15 minutos</b>: a sova fica bem mais fácil.</li></ul>', timers: [{ id: 'inc', label: 'Descanso antes da sova', secs: 900 }] });
+      out.push({ id: 'sova', title: 'Sovar à mão', body: '<ul>' +
+        '<li>Vire na bancada, <b>sem farinha extra</b>. Empurre com a base da mão, dobre de volta e gire, por <b>' + (kn[0] + 2) + ' a ' + (kn[1] + 4) + ' minutos</b>.</li>' +
+        (x.oil ? '<li>Depois de 3 minutos, junte o azeite (<b>' + g0(p(x.oil)) + '</b>) aos poucos, até a massa absorver.</li>' : '') +
+        (s === 'teglia' ? '<li>Massa muito mole: sove dentro da tigela, levantando e dobrando com a mão molhada. Junte a água reservada no fim, em 3 vezes.</li>' : '') +
+        '<li><b>Teste da membrana:</b> fina e translúcida sem rasgar. Ideal 23 a 25 °C no fim.</li></ul>',
+        timers: [{ id: 'sova', label: 'Sova à mão', secs: (kn[0] + 2) * 60 }] });
+    } else {
     out.push({ id: 'inc', title: 'Incorporar (velocidade 1)', body: '<ul>' +
       '<li>Ligue na <b>velocidade 1</b>. Junte cerca de <b>' + g0(p(x.flour) * 0.1) + '</b> da farinha (10%) e deixe virar um creme ralo.</li>' +
       (x.yeast ? '<li>Junte o fermento (<b>' + gs(p(x.yeast) * (c.fresh ? 3 : 1)) + (c.fresh ? ' de fresco, esfarelado' : '') + '</b>) e depois o resto da farinha em 3 ou 4 vezes.</li>' : '<li>Junte o resto da farinha em 3 ou 4 vezes.</li>') +
@@ -211,11 +232,12 @@
       (c.tier === 'small' ? '<li>Com pouca farinha, pare e raspe a tigela a cada 2 minutos.</li>' : '') +
       '</ul><p class="tip">Não saia de perto: a batedeira pode “caminhar” na bancada. Se o motor esquentar, volte para a 2 e estenda 1 a 2 minutos.</p>',
       timers: [{ id: 'sova', label: 'Sova (limite inferior da faixa)', secs: kn[0] * 60 }] });
+    }
 
     if (s === 'rapida') {
       out.push({ id: 'f1', title: 'Crescer em temperatura ambiente', body: '<ul>' +
         '<li>Faça uma bola' + (L > 1 ? ' com todos os lotes' : '') + ', ponha numa tigela untada com umas gotas de azeite e cubra.</li>' +
-        '<li>Deixe cerca de <b>' + hm(75 * c.tf) + '</b> (cozinha a ' + c.room + ' °C), até quase dobrar. Confira com o dedo a partir de ' + hm(60 * c.tf) + '.</li></ul>', timers: [{ id: 'f1', label: 'Primeira fermentação', secs: Math.round(60 * c.tf) * 60 }] });
+        '<li>Deixe cerca de <b>' + hm(75 * c.tf) + '</b> (' + c.where + '), até quase dobrar. Confira com o dedo a partir de ' + hm(60 * c.tf) + '.</li></ul>', timers: [{ id: 'f1', label: 'Primeira fermentação', secs: Math.round(60 * c.tf) * 60 }] });
       out.push({ id: 'bol', title: 'Dividir, bolear e descansar', body: '<ul>' +
         '<li>Divida em <b>' + c.n + ' bolas de ' + c.ball + ' g</b>, pesando. Boleie dobrando as bordas para baixo até a superfície ficar lisa.</li>' +
         '<li>Cubra e deixe <b>' + hm(30 * c.tA) + '</b>. Enquanto isso, ligue o forno no máximo com a pedra ou a assadeira dentro.</li></ul>', timers: [{ id: 'f2', label: 'Descanso das bolas', secs: Math.round(30 * c.tA) * 60 }] });
@@ -229,12 +251,12 @@
         '<li>Divida em <b>' + c.n + (c.n === 1 ? ' pedaço' : ' pedaços') + ' de ' + c.ball + ' g</b> e boleie de leve.</li>' +
         '<li>Unte cada assadeira de <b>30 × 40 cm</b> com <b>' + nf0.format(x.panoil / c.n) + ' ml</b> de azeite. Ponha a bola e espere <b>30 minutos</b>.</li>' +
         '<li>Com as pontas dos dedos untadas, empurre a massa até os cantos. Se voltar, espere 15 minutos e termine.</li>' +
-        '<li>Cubra e deixe crescer <b>' + hm(90 * c.tA) + ' a ' + hm(120 * c.tA) + '</b> (cozinha a ' + c.room + ' °C), até ficar fofa e com bolhas. Ligue o forno 30 minutos antes.</li></ul>',
+        '<li>Cubra e deixe crescer <b>' + hm(90 * c.tA) + ' a ' + hm(120 * c.tA) + '</b> (' + c.where + '), até ficar fofa e com bolhas. Ligue o forno 30 minutos antes.</li></ul>',
         timers: [{ id: 'relax', label: 'Bola relaxa na forma', secs: 1800 }, { id: 'cresce', label: 'Crescer na forma', secs: Math.round(90 * c.tA) * 60 }] });
     } else {
       out.push({ id: 'desc', title: 'Descanso curto e primeira fermentação', body: '<ul>' +
         '<li>Tire a massa' + (L > 1 ? ' e junte todos os lotes' : '') + ', faça uma bola e cubra com pano úmido ou filme.</li>' +
-        '<li>Deixe <b>' + hm(60 * c.tf) + '</b> (cozinha a ' + c.room + ' °C, massa por volta de ' + nf0.format(c.doughT) + ' °C). Ela cresce só um pouco: quem dá o sabor é a geladeira.</li></ul>', timers: [{ id: 'f1', label: 'Primeira fermentação', secs: Math.round(60 * c.tf) * 60 }] });
+        '<li>Deixe <b>' + hm(60 * c.tf) + '</b> (' + c.where + ', massa por volta de ' + nf0.format(c.doughT) + ' °C). Ela cresce só um pouco: quem dá o sabor é a geladeira.</li></ul>', timers: [{ id: 'f1', label: 'Primeira fermentação', secs: Math.round(60 * c.tf) * 60 }] });
       out.push({ id: 'bol', title: 'Dividir e bolear', body: '<ul>' +
         '<li>Corte em <b>' + c.n + (c.n === 1 ? ' pedaço' : ' pedaços') + ' de ' + c.ball + ' g</b>, pesando na balança.</li>' +
         '<li>Dobre as bordas para baixo, girando, até a superfície ficar lisa e esticada. Feche bem a emenda.</li>' +
@@ -242,7 +264,7 @@
       out.push({ id: 'gel', title: 'Geladeira: ' + S.cold, body: '<ul><li>Leve à geladeira por <b>' + S.cold + '</b>. Com 24 horas já está boa; mais tempo dá mais sabor e massa mais leve.</li>' +
         '<li>Não abra o pote sem necessidade.</li></ul><p class="tip">Massa na geladeira hoje à noite: pizza amanhã à noite.</p>', timers: [{ id: 'gel', label: 'Geladeira (mínimo de 24 h)', secs: 86400 }] });
       out.push({ id: 'acl', title: 'Aclimatar e aquecer o forno', body: '<ul>' +
-        '<li><b>' + hm(120 * c.tA) + ' a ' + hm(180 * c.tA) + '</b> antes de assar (cozinha a ' + c.room + ' °C), tire as bolas da geladeira, ainda tampadas. Prontas quando estiverem macias e voltarem devagar ao apertar com o dedo.</li>' +
+        '<li><b>' + hm(120 * c.tA) + ' a ' + hm(180 * c.tA) + '</b> antes de assar (' + c.where + '), tire as bolas da geladeira, ainda tampadas. Prontas quando estiverem macias e voltarem devagar ao apertar com o dedo.</li>' +
         '<li>Na última hora, ligue o forno no máximo com pedra, chapa de aço ou assadeira de ferro de cabeça para baixo, na grade do meio ou de cima. A pedra precisa de <b>45 a 60 minutos</b>.</li></ul>',
         timers: [{ id: 'acl', label: 'Aclimatar (mínimo)', secs: Math.round(120 * c.tA) * 60 }, { id: 'forno', label: 'Aquecer a pedra', secs: 2700 }] });
     }
@@ -271,8 +293,18 @@
 
   RECIPES.push({
     id: 'pizza', ovNative: true,
-    meta: { cat: 'Italiano', tipo: 'Massas', ativo: 45, pas: 1685, main: ['Farinha de trigo'], eq: 'Batedeira orbital' },
-    title: 'Pizza na batedeira: massa, molho e queijo',
+    meta: { cat: 'Italiano', tipo: 'Massas', ativo: 45, pas: 1685, main: ['Farinha de trigo'], eq: 'Batedeira orbital ou à mão' },
+    family: 'Pizza',
+    title: 'Pizza',
+    variantsTitle: 'Qual pizza hoje?',
+    variantsLede: 'Todas partem de farinha, água, sal e fermento. O estilo muda água, sal, azeite, peso do disco, molho, queijo, fermentação e forno.',
+    variants: [
+      { id: 'napoli', label: 'Napolitana', short: 'disco de 270 g, 24 a 48 h', desc: 'Só farinha, água, sal e pouquíssimo fermento. Borda alta e macia, geladeira de 24 a 48 horas.', opts: { style: 'napoli' } },
+      { id: 'ny', label: 'Nova York', short: 'grande, com azeite e açúcar', desc: 'Massa com azeite e um pouco de açúcar, disco de 350 g, fatias grandes que dobram. Geladeira de 24 a 72 horas.', opts: { style: 'ny' } },
+      { id: 'romana', label: 'Romana fina', short: 'aberta com rolo', desc: 'Menos água e mais azeite, disco de 180 g aberto com rolo: crocante e fina.', opts: { style: 'romana' } },
+      { id: 'teglia', label: 'De assadeira', short: 'teglia 30 × 40 cm', desc: 'Massa muito hidratada (75%), com dobras em vez de sova longa, assada em duas fases na assadeira.', opts: { style: 'teglia' } },
+      { id: 'rapida', label: 'Rápida', short: 'pronta no mesmo dia', desc: 'Mais fermento e sem geladeira: pronta em cerca de 2 h 30.', opts: { style: 'rapida' } }
+    ],
     menuDesc: 'Napolitana, Nova York, romana fina, de assadeira ou rápida; massa, molho e queijo, de 1 a 12 pizzas.',
     lede: 'Massa, molho e queijo para batedeira orbital e cozinha quente. Escolha o estilo e o peso de cada disco: muda a água, o sal, o azeite, o molho, o queijo, a fermentação e o forno. Em “Cobertura”, escolha “Só a massa” se quiser só a base.',
     amount: {
@@ -282,14 +314,14 @@
       presets: [{ label: '2', amount: 2 }, { label: '4', amount: 4 }, { label: '6', amount: 6 }]
     },
     options: [
-      { id: 'style', label: 'Estilo de massa', choices: [{ id: 'napoli', label: 'Napolitana' }, { id: 'ny', label: 'Nova York' }, { id: 'romana', label: 'Romana fina' }, { id: 'teglia', label: 'De assadeira (teglia)' }, { id: 'rapida', label: 'Rápida, no mesmo dia' }], def: 'napoli' },
+      optMetodo('bat'),
+      { id: 'style', v: ['-'], label: 'Estilo de massa', choices: [{ id: 'napoli', label: 'Napolitana' }, { id: 'ny', label: 'Nova York' }, { id: 'romana', label: 'Romana fina' }, { id: 'teglia', label: 'De assadeira (teglia)' }, { id: 'rapida', label: 'Rápida, no mesmo dia' }], def: 'napoli' },
       { id: 'ball', label: 'Peso de cada disco (massa crua)', choices: [{ id: 'auto', label: 'Padrão do estilo' }].concat(BALLS.map(b => ({ id: String(b), label: b + ' g' }))), def: 'auto' },
       { id: 'flour', label: 'Farinha', choices: [{ id: 'f00', label: 'Tipo 00' }, { id: 'bread', label: 'De pão' }, { id: 'ap', label: 'Comum' }], def: 'f00' },
       { id: 'top', label: 'Cobertura', choices: [{ id: 'full', label: 'Molho e queijo' }, { id: 'none', label: 'Só a massa' }], def: 'full' },
-      { id: 'salt', label: 'Sal', choices: [{ id: 'std', label: 'Tradicional' }, { id: 'low', label: 'Reduzido' }], def: 'std' },
-      { id: 'room', label: 'Temperatura da cozinha', choices: ROOMS.map(t => ({ id: String(t), label: t + ' °C' })), def: '26' },
-      { id: 'wtemp', label: 'Temperatura da água', choices: WATERS.map(t => ({ id: String(t), label: t + ' °C' + (t <= 2 ? ' (com gelo)' : '') })), def: '5' }
+      { id: 'salt', label: 'Sal', choices: [{ id: 'std', label: 'Tradicional' }, { id: 'low', label: 'Reduzido' }], def: 'std' }
     ],
+    climate: { title: 'Antes de começar: temperatura', lede: 'Meça a sala e o lado de fora. O cartão calcula a água para a massa sair a 24 °C, ajusta os tempos de fermentação e sugere onde deixar a massa crescer.', places: ['sala', 'fora', 'forno'] },
     minimum: { title: 'Ingredientes mínimos', lede: 'Farinha, água, sal e fermento fazem qualquer massa de pizza. Azeite e açúcar dependem do estilo.',
       items: [{ id: 'flour', name: 'Farinha', why: 'estrutura (glúten)' }, { id: 'water', name: 'Água', why: 'hidrata e define a textura' }, { id: 'salt', name: 'Sal', why: 'sabor e força do glúten' }, { id: 'yeast', name: 'Fermento', why: 'faz crescer e dá sabor' }] },
     compute(st) {
@@ -303,13 +335,25 @@
         { k: (c.style === 'teglia' ? 'Assadeira inteira' : 'Pizza inteira') + (c.top ? ', com molho e queijo' : ', só a massa'), v: nf0.format(n.kcal * c.perPizza / 100) + ' kcal', s: nf0.format(c.perPizza) + ' g assada · porção (' + c.S.servTxt + '): ' + nf0.format(n.kcal * f) + ' kcal, ' + nf0.format(n.prot * f) + ' g de proteína, ' + nf0.format(n.na * f) + ' mg de sódio' }
       ];
       c.verdicts = verdicts(c, n);
+      {
+        const e = c.env, out = [], tips = [];
+        if (e.room > 30) out.push({ cls: 'crit', pill: 'Sala quente', title: 'Sala a ' + nf0.format(e.room) + ' °C', desc: 'A massa esquenta na sova e corre na fermentação. Água bem gelada, farinha na geladeira antes e menos tempo fora da geladeira.' });
+        else if (e.room > 27) out.push({ cls: 'warn', pill: 'Sala morna', title: 'Sala a ' + nf0.format(e.room) + ' °C', desc: 'Um pouco acima do ideal (23 a 27 °C): os tempos fora da geladeira já estão encurtados.' });
+        else if (e.room < 20) out.push({ cls: 'warn', pill: 'Sala fria', title: 'Sala a ' + nf0.format(e.room) + ' °C', desc: 'A massa demora. Use o forno desligado com a luz acesa para crescer e aclimatar.' });
+        else out.push({ cls: 'good', pill: 'Boa', title: 'Sala a ' + nf0.format(e.room) + ' °C', desc: 'Boa faixa para a massa.' });
+        tips.push('Água a <b>' + c.wt + ' °C</b>' + (c.wt <= 3 ? ' (com gelo; a conta pedia ' + nf0.format(c.waterRec) + ' °C: ponha também a farinha 30 minutos na geladeira)' : c.wt <= 12 ? ' (gelada da geladeira)' : '') + '. Massa ao fim da sova: cerca de ' + nf0.format(c.doughT) + ' °C.');
+        tips.push('Fora da geladeira, a massa cresce ' + PLACES[c.place].label.toLowerCase() + ' (' + nf0.format(c.Tf) + ' °C). Tempos ' + (c.tA > 1.05 ? 'alongados' : c.tA < 0.95 ? 'encurtados' : 'normais') + ' nos passos.');
+        if (c.place === 'fora') tips.push('Do lado de fora: sombra, pote bem tampado e longe de formigas.');
+        if (c.place !== c.auto && e.place !== 'auto') tips.push('Sugestão do cartão: ' + PLACES[c.auto].label.toLowerCase() + ' (' + nf0.format(placeTemp(e, c.auto)) + ' °C).');
+        c.climate = out; c.climateTips = tips; c.placeAuto = c.auto;
+      }
       c.steps = steps(c);
       return c;
     },
     notes: [
       'Estilos, por 1 kg de farinha: <b>Napolitana</b> 650 g de água, 28 g de sal, 1 g de fermento, sem azeite (disco de 270 g, 24 a 48 h na geladeira). <b>Nova York</b> 630 g de água, 20 g de sal, 4 g de fermento, 30 g de azeite, 15 g de açúcar (350 g, 24 a 72 h). <b>Romana fina</b> 580 g de água, 20 g de sal, 3 g de fermento, 40 g de azeite (180 g, aberta com rolo). <b>De assadeira</b> 750 g de água, 22 g de sal, 3 g de fermento, 25 g de azeite (650 g por assadeira de 30 × 40 cm). <b>Rápida</b> 620 g de água, 20 g de sal, 10 g de fermento, 30 g de azeite, 10 g de açúcar (300 g, pronta em cerca de 2 h 30).',
       'Farinha comum absorve menos água: o cartão tira 5 pontos de hidratação (7 na de assadeira). A 00 italiana costuma estar no Jaya Grocer e no Village Grocer; farinha de pão com 12 a 13% de proteína dá resultado parecido.',
-      'Batedeira orbital de 1 a 8: incorporar na 1, sovar na 2 (no máximo 3). Da 4 em diante, nunca com o gancho. Capacidade é referência geral: confira o manual.',
+      'Batedeira orbital de 1 a 8: incorporar na 1, sovar na 2 (no máximo 3). Da 4 em diante, nunca com o gancho. Capacidade é referência geral: confira o manual. À mão, a sova leva uns minutos a mais e aquece menos a massa (cerca de 4 °C em vez de 14 °C), por isso a água pedida é menos fria.',
       'Temperaturas: o cartão estima a massa ao fim da sova pelo método dos três fatores (cozinha + farinha + água + atrito da batedeira, cerca de 14 °C) e ajusta os tempos de fermentação pela cozinha, tomando 26 °C como referência (cada 8 °C dobra ou corta pela metade). Nunca aqueça a massa acima de 30 °C.',
       'Sal reduzido usa 70% do tradicional. A massa fica um pouco menos firme e fermenta mais rápido: confira a geladeira e a aclimatação antes do tempo.',
       'Massa boleada aguenta até 72 horas na geladeira. Para congelar, congele as bolas depois de 24 h de geladeira, em potes individuais; descongele na geladeira de um dia para o outro e aclimate normalmente.',

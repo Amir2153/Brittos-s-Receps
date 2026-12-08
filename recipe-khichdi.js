@@ -1,3 +1,7 @@
+/* RECEITA: khichdi — família Dal (khichdi, moong comum, moong com palak) · v01 · motor v06 · 2026-12-07 */
+(function () {
+  const cap = f => { const n = RECIPES.length; f(); return RECIPES.splice(n)[0]; };
+  const DA_KHICHDI = cap(() => {
 /* ===== RECEITA: khichdi — Khichdi proteico de chana dal e basmati ===== */
 (function () {
   const WATER_PER = 400;   /* ml de água por porção (inclui a água do refogado a seco, na versão simples) */
@@ -252,3 +256,58 @@
   });
 })();
 /* ===== FIM DA RECEITA: khichdi ===== */
+
+  });
+
+  /* Moong dal: panela comum (250 g, 1 h de molho, 5 porções) e pressão com palak (4 porções). Reconstruída das conversas de 16/10/2026. */
+  const moongOf = palak => dishOf({
+    id: palak ? 'moongpalak' : 'moong', per: 250,
+    meta: { cat: 'Indiano', tipo: 'Leguminosas', ativo: 15, pas: palak ? 25 : 90, main: ['Moong dal'], eq: palak ? 'Panela de pressão' : 'Panela comum' },
+    title: palak ? 'Moong dal com palak na pressão' : 'Moong dal na panela comum',
+    lede: palak ? 'Dhuli moong (amarela, partida) na pressão com espinafre: mais potássio e fibra. Não descarte a água do cozimento.'
+      : 'Dhuli moong com 1 hora de molho, cozida só na água e refogada com alho e cebola. Base: 250 g de dal para 5 porções de cerca de 280 g.',
+    amount: { label: 'Moong dal seca', min: 125, max: 1000, step: 125, def: 250, unit: 'g', ticks: ['125 g', '500 g', '1 kg'], presets: [{ label: '250 g · como fiz', amount: 250 }, { label: '500 g', amount: 500 }] },
+    options: [{ id: 'tomate', label: 'Tomate', choices: [{ id: 'sem', label: 'Sem' }, { id: 'com', label: 'Com' }], def: palak ? 'com' : 'sem' }],
+    servings: c => Math.max(1, Math.round(c.q.dal / (palak ? 62.5 : 50))),
+    ing: [
+      { id: 'dal', name: 'Moong dal amarela (dhuli moong)', q: 250, n: NUT.moong, moist: 10, loss: -3.0, sub: palak ? 'lavada' : 'lavada, 1 hora de molho' },
+      palak ? { id: 'palak', name: 'Espinafre (palak)', q: 200, loss: 0.1, n: NUT.palak, sub: 'picado' } : null,
+      { id: 'cebola', name: 'Cebola (pyaz)', q: 100, loss: 0.5, n: NUT.cebola, h: g => H.un(g, 150, 'cebola média', 'cebolas médias') },
+      { id: 'alho', name: 'Alho (lahsun)', q: 15, n: NUT.alho, h: g => H.un(g, 5, 'dente', 'dentes') },
+      { id: 'tomate', name: 'Tomate (tamatar)', q: 100, when: o => o.tomate === 'com', loss: 0.2, n: NUT.tomate },
+      { id: 'oleo', name: 'Óleo (tel)', q: palak ? 18 : 23, n: NUT.oleo, oil: true, sub: '5 ml por porção', h: g => H.ml(g, OIL_DENS) },
+      { id: 'jeera', name: 'Cominho em grão (jeera)', q: 3, n: NUT.cominho, h: g => H.ccha(g, 2) },
+      { id: 'haldi', name: 'Haldi', q: 2, n: NUT.haldi, h: g => H.ccha(g, 3) },
+      { id: 'sal', name: 'Sal (namak)', q: palak ? 3 : 4, n: NUT.sal, moist: 0, key: true, h: g => H.ccha(g, 6) },
+      { id: 'agua', name: 'Água (pani)', q: palak ? 900 : 1000, loss: palak ? 0.85 : 0.9, moist: 100, n: {} }
+    ].filter(Boolean),
+    steps: c => {
+      const q = c.q, g = c.g, s = [];
+      if (palak) {
+        s.push({ id: 'lava', title: 'Lavar', body: '<ul><li>Lave ' + g('dal') + ' de dal até a água sair clara. Molho opcional de 20 minutos.</li></ul>' });
+        s.push({ id: 'pressao', title: 'Pressão', body: '<ul><li>Dal, água (' + g('agua') + '), haldi e sal na pressão. <b>2 apitos</b> em fogo médio e deixe a pressão sair sozinha.</li></ul>', timers: [{ id: 'pressao', label: 'Pressão', secs: 600 }] });
+      } else {
+        s.push({ id: 'molho', title: 'Molho de 1 hora', body: '<ul><li>Lave ' + g('dal') + ' de dal e deixe de molho em água por <b>1 hora</b>. Escorra.</li></ul>', timers: [{ id: 'molho', label: 'Molho', secs: 3600 }] });
+        s.push({ id: 'ferve', title: 'Cozinhar na água', body: '<ul><li>Panela comum com ' + g('agua') + ' de água, o dal e o haldi. Ferva e abaixe o fogo.</li><li>Cozinhe semitampado <b>20 a 25 minutos</b>, mexendo de vez em quando, até desmanchar. Tire a espuma do começo.</li></ul>', timers: [{ id: 'ferve', label: 'Cozimento', secs: 1380 }] });
+      }
+      s.push({ id: 'tadka', title: 'Refogado (tadka)', body: '<ul><li>Numa frigideira, aqueça o óleo (' + g('oleo') + '). Junte o jeera e espere chiar, 20 segundos.</li><li>Cebola (' + g('cebola') + ') até dourar, uns 6 minutos; alho (' + g('alho') + ') por 1 minuto' + (q.tomate ? '; tomate (' + g('tomate') + ') até desmanchar' : '') + '.</li></ul>', timers: [{ id: 'tadka', label: 'Refogado', secs: 420 }] });
+      s.push({ id: 'junta', title: 'Juntar', body: '<ul><li>Despeje o refogado no dal' + (palak ? ' e junte o palak (' + g('palak') + '). Ferva 3 minutos' : (q.sal ? ', acerte o sal (' + g('sal') + ')' : '') + ' e ferva 2 minutos') + '.</li><li>Grosso demais? Um pouco de água quente.</li></ul>' });
+      return s;
+    },
+    eatLabel: 'Dal consumido', of: 'dal pronto', defaultEat: 280,
+    fine: ['Quantidades reconstruídas das conversas de outubro: confira com o que você costuma usar e edite na tabela. Dhuli moong é o dal mais leve para o intestino fora de crise.']
+  });
+  RECIPES.push(familyOf({
+    id: 'khichdi', family: 'Dal',
+    meta: { cat: 'Indiano', tipo: 'Leguminosas', ativo: 15, pas: 40, main: ['Dal'], eq: 'Panela comum ou de pressão' },
+    menuDesc: 'Moong dal na panela comum, moong com palak na pressão e khichdi proteico.',
+    lede: 'Dal em três jeitos. Escolha a variação: quantidades, passos e nutrição mudam junto, e o histórico guarda o nome do que você fez.',
+    variantsTitle: 'Variação', variantsLede: 'O dia salvo no calendário leva o nome da variação.',
+    variants: [
+      { id: 'khichdi', label: 'Khichdi proteico', short: 'Khichdi', desc: 'Chana dal e basmati, mais dal que arroz.', r: DA_KHICHDI },
+      { id: 'moong', label: 'Moong dal na panela comum', short: 'Moong comum', desc: '1 hora de molho, alho e cebola.', r: moongOf(false) },
+      { id: 'moongpalak', label: 'Moong dal com palak', short: 'Moong com palak', desc: 'Na pressão, com espinafre.', r: moongOf(true) }
+    ]
+  }));
+
+})();
