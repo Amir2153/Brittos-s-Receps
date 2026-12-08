@@ -2059,7 +2059,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '3.5';
+const VERSION = '3.6';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -2119,8 +2119,131 @@ function loadData() {
   return defaults();
 }
 let D = loadData();
-function save() { try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
+function save() { try { syncMark(); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
 function CFG() { return D.cfg; }
+
+/* ---- Sincronização da família: pessoas e metas iguais em todos os celulares ----
+   As pessoas (nome, metas, micronutrientes) ficam também num banco gratuito na internet (Firebase).
+   Cada família tem um código secreto; quem tem o código (ou o link) vê e edita as mesmas pessoas.
+   Os registros do que cada um comeu continuam só neste aparelho. */
+const SYNC_DB = 'https://receitas-brittos-default-rtdb.firebaseio.com';
+const SYNC_KEY = 'receitas.sync';
+const SY = { busy: false, again: false, err: '', snap: {}, timer: 0 };
+function syncCfg() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null') || {}; } catch (e) { return {}; } }
+function syncSaveCfg(c) { try { localStorage.setItem(SYNC_KEY, JSON.stringify(c)); } catch (e) {} }
+function syncReady() { return !!SYNC_DB && SYNC_DB.indexOf('SEU-PROJETO') < 0; }
+function syncOn() { return syncReady() && !!syncCfg().fam; }
+function syncUrl(p) { return SYNC_DB.replace(/\/+$/, '') + '/familias/' + encodeURIComponent(syncCfg().fam) + (p || '') + '.json'; }
+function syncLink() { return location.origin + location.pathname + '#fam=' + syncCfg().fam; }
+function syncPack(p) { return { name: p.name, goal: p.goal || {}, gt: p.gt || {}, micro: p.micro || [], u: p.u || 0 }; }
+function syncSig(p) { return JSON.stringify([p.name, p.goal, p.gt, p.micro || []]); }
+function syncSnap() { SY.snap = {}; D.people.forEach(p => { SY.snap[p.id] = syncSig(p); }); }
+/* Chamado a cada save(): percebe quem mudou ou saiu e marca a hora da mudança. */
+function syncMark() {
+  const now = Date.now(), c = syncCfg(), gone = c.gone || {}; let dirty = false;
+  D.people.forEach(p => { const s = syncSig(p); if (SY.snap[p.id] !== s) { p.u = now; dirty = true; } if (gone[p.id]) { delete gone[p.id]; dirty = true; } });
+  Object.keys(SY.snap).forEach(id => { if (!D.people.some(p => p.id === id)) { gone[id] = now; dirty = true; } });
+  syncSnap();
+  if (dirty) { c.gone = gone; syncSaveCfg(c); syncSoon(); }
+}
+function syncSoon(ms) { if (!syncOn()) return; clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, ms == null ? 800 : ms); }
+function syncFill(x) { const b = newPerson(x.name || '?'); return { goal: Object.assign(b.goal, x.goal || {}), gt: Object.assign(b.gt, x.gt || {}), micro: x.micro || [] }; }
+function syncNorm(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
+/* Na primeira conexão, junta pessoas de mesmo nome (ex.: os dois criaram "Julio") e leva os registros juntos. */
+function syncAdopt(rem) {
+  Object.keys(rem).forEach(id => {
+    const x = rem[id]; if (!x || x.del || D.people.some(p => p.id === id)) return;
+    const l = D.people.find(p => !rem[p.id] && syncNorm(p.name) === syncNorm(x.name)); if (!l) return;
+    Object.keys(D.log).forEach(k => { if (k.indexOf(l.id + '|') === 0) { D.log[id + k.slice(l.id.length)] = D.log[k]; delete D.log[k]; } });
+    if (U.mp === l.id) U.mp = id; if (NAV.alvo && NAV.alvo.pid === l.id) NAV.alvo.pid = id;
+    delete SY.snap[l.id]; l.id = id; l.u = 0; SY.snap[id] = syncSig(l);
+  });
+}
+async function syncNow() {
+  if (!syncOn()) return;
+  if (SY.busy) { SY.again = true; return; }
+  SY.busy = true; SY.again = false;
+  try {
+    const res = await fetch(syncUrl('/people'), { cache: 'no-store' });
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    const rem = (await res.json()) || {}, c = syncCfg(), gone = c.gone || {}, puts = [];
+    let changed = false;
+    if (!c.joined) { syncAdopt(rem); c.joined = 1; changed = true; }
+    Object.keys(rem).forEach(id => {
+      const x = rem[id]; if (!x || typeof x !== 'object') return;
+      const xu = x.u || 0, l = D.people.find(p => p.id === id);
+      if (x.del) {
+        if (l && (l.u || 0) > xu) puts.push(l);
+        else { if (l) { D.people = D.people.filter(p => p.id !== id); changed = true; } gone[id] = Math.max(gone[id] || 0, xu); }
+        return;
+      }
+      if (gone[id] && gone[id] >= xu) { puts.push({ id, del: 1, u: gone[id] }); return; }
+      delete gone[id];
+      if (!l) { D.people.push(Object.assign({ id, name: x.name || '?', u: xu }, syncFill(x))); changed = true; }
+      else if (xu > (l.u || 0)) { Object.assign(l, { name: x.name || l.name, u: xu }, syncFill(x)); changed = true; }
+      else if ((l.u || 0) > xu) puts.push(l);
+    });
+    D.people.forEach(l => { if (!rem[l.id]) puts.push(l); });
+    Object.keys(gone).forEach(id => { if (!rem[id]) puts.push({ id, del: 1, u: gone[id] }); });
+    for (const p of puts) {
+      const r = await fetch(syncUrl('/people/' + encodeURIComponent(p.id)), { method: 'PUT', body: JSON.stringify(p.del ? { del: 1, u: p.u } : syncPack(p)) });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+    }
+    c.gone = gone; c.last = Date.now(); syncSaveCfg(c); SY.err = '';
+    if (changed) {
+      syncSnap(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {}
+      if (NAV.alvo && !D.people.some(p => p.id === NAV.alvo.pid)) NAV.alvo = null;
+      if (!U.ov) rerender(); else if (U.ov.k === 'members') renderOv();
+    } else if (U.ov && U.ov.k === 'members') renderOv();
+  } catch (e) {
+    SY.err = navigator.onLine === false ? 'Sem internet: as mudanças sobem quando a conexão voltar.' : 'Não consegui falar com o servidor (' + (e && e.message || e) + ').';
+    if (U.ov && U.ov.k === 'members') renderOv();
+  } finally {
+    SY.busy = false;
+    if (SY.again) syncSoon(300);
+  }
+}
+function syncNewCode() { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); }
+function syncCodeFrom(s) { const m = String(s || '').match(/fam=([a-z0-9]{12,40})/i) || String(s || '').trim().match(/^([a-z0-9]{12,40})$/i); return m ? m[1].toLowerCase() : ''; }
+function syncJoin(code) { const c = syncCfg(); if (c.fam !== code) { c.fam = code; c.joined = 0; c.gone = {}; syncSaveCfg(c); } syncNow().then(() => toast(SY.err ? SY.err : 'Família conectada: ' + D.people.length + (D.people.length === 1 ? ' pessoa.' : ' pessoas.'))); }
+/* Link recebido: .../#fam=CODIGO */
+function syncBoot() {
+  syncSnap();
+  const fromHash = () => { const code = syncCodeFrom(location.hash); if (!code || !syncReady()) return false; try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} syncJoin(code); return true; };
+  if (!fromHash()) syncSoon(0);
+  window.addEventListener('hashchange', fromHash);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(0); });
+  window.addEventListener('online', () => syncSoon(0));
+  setInterval(() => { if (document.visibilityState === 'visible') syncSoon(0); }, 30000);
+}
+function syncCard(joinOnly) {
+  if (!syncReady()) return '';
+  const c = syncCfg();
+  if (!c.fam && joinOnly) return '<div class="card flat"><h3>Recebeu um link da família?</h3><p class="hint">Cole o link ou o código aqui para trazer as pessoas e metas que já foram criadas no outro celular.</p><input id="sycode" class="inp" type="text" placeholder="Link ou código da família" autocomplete="off"><div class="btnrow"><button type="button" class="btn" data-a="syjoin">Entrar na família</button></div></div>';
+  if (joinOnly) return '';
+  if (!c.fam) return '<div class="card flat"><h3>Compartilhar com a família</h3><p class="hint">Deixa estas pessoas e metas iguais nos celulares de quem você chamar. O que um mudar aparece no outro.</p>' +
+    '<div class="btnrow"><button type="button" class="btn pri" data-a="syon">Ativar e gerar link</button></div>' +
+    '<p class="hint">Recebeu um link ou código? Cole aqui:</p><input id="sycode" class="inp" type="text" placeholder="Link ou código da família" autocomplete="off"><div class="btnrow"><button type="button" class="btn" data-a="syjoin">Entrar na família</button></div></div>';
+  const when = c.last ? new Date(c.last).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+  return '<div class="card flat"><h3>Família conectada</h3><p class="hint">' + (SY.err ? esc(SY.err) : (SY.busy ? 'Sincronizando…' : (when ? 'Sincronizado às ' + when + '.' : 'Sincronizando…'))) + '</p>' +
+    '<p class="hint">Código: <b>' + esc(c.fam) + '</b></p>' +
+    '<div class="btnrow"><button type="button" class="btn pri" data-a="syshare">Enviar link</button><button type="button" class="btn" data-a="synow">Atualizar agora</button></div>' +
+    '<div class="btnrow"><button type="button" class="btn" data-a="syoff">Desligar neste celular</button></div></div>';
+}
+const SYNC_ACT = {
+  syon() { const c = syncCfg(); c.fam = syncNewCode(); c.joined = 1; c.gone = {}; syncSaveCfg(c); renderOv(); syncNow().then(() => { renderOv(); ACT.syshare(); }); },
+  syjoin() { const code = syncCodeFrom(($('#sycode') || {}).value); if (!code) { toast('Código inválido. Cole o link inteiro que recebeu.'); return; } syncJoin(code); renderOv(); },
+  syshare() {
+    const link = syncLink(), txt = 'Abra este link no celular para ver as pessoas e metas da família no app Receitas (ou cole o código ' + syncCfg().fam + ' em Metas › Membros): ';
+    if (navigator.share) navigator.share({ title: 'Receitas: família', text: txt, url: link }).catch(() => {});
+    else if (navigator.clipboard) navigator.clipboard.writeText(txt + link).then(() => toast('Link copiado.')).catch(() => toast(link));
+    else toast(link);
+  },
+  synow() { syncSoon(0); toast('Atualizando…'); },
+  syoff() { setOv({ k: 'confirm', msg: 'Desligar a sincronização neste celular? As pessoas continuam aqui, mas param de atualizar com a família.', yes: 'syoff2', yesLabel: 'Desligar' }); },
+  syoff2() { const c = syncCfg(); delete c.fam; c.joined = 0; c.gone = {}; syncSaveCfg(c); setOv({ k: 'members' }); toast('Sincronização desligada neste celular.'); }
+};
+syncSnap();
 
 /* ---- Metadados e nutrição por 100 g de cada receita ---- */
 const P100 = {};
@@ -2498,8 +2621,8 @@ function screenCalendario() {
 
 /* ---- Alvo: registrar o que cada pessoa comeu (base 100 g, gramas ingeridas) ---- */
 function famForm() {
-  return '<div class="card"><h3>Quem está na família?</h3><p class="hint">Digite os nomes separados por vírgula. Eles ficam só neste aparelho.</p>' +
-    '<input id="fam" class="inp" type="text" placeholder="Ex.: Ana, Bruno, Clara" data-i="fam"><div class="btnrow"><button type="button" class="btn pri" data-a="famadd">Adicionar membros</button></div></div>';
+  return '<div class="card"><h3>Quem está na família?</h3><p class="hint">Digite os nomes separados por vírgula. Depois, em Membros, você pode compartilhar com a família.</p>' +
+    '<input id="fam" class="inp" type="text" placeholder="Ex.: Ana, Bruno, Clara" data-i="fam"><div class="btnrow"><button type="button" class="btn pri" data-a="famadd">Adicionar membros</button></div></div>' + syncCard(true);
 }
 function personRows(p, d) {
   const L = logOf(p.id, d), items = L ? L.items : [];
@@ -2761,7 +2884,7 @@ function ovHTML() {
     case 'mper':
       return sheet('Período', '<p class="hint">Toque no primeiro e no último dia (até 62 dias).</p><div class="card flat">' + calGrid('mpp', { a: U.mper.a, b: U.mper.b }) + '</div><div class="btnrow"><button type="button" class="btn pri" data-a="ovx">Pronto</button></div>');
     case 'members':
-      return sheet('Membros', (D.people.length ? '<div class="stack">' + D.people.map(p => '<button type="button" class="rrow" data-a="mem" data-id="' + p.id + '"><span class="rt">' + esc(p.name) + '</span><span class="rs">' + nf0.format(p.goal.kcal) + ' kcal · ' + nf0.format(p.goal.agua) + ' ml</span></button>').join('') + '</div>' : '<p class="empty">Nenhum membro.</p>') + '<div class="btnrow"><button type="button" class="btn pri" data-a="madd">' + ic('plus', 'sm') + ' Adicionar membro</button></div>');
+      return sheet('Membros', (D.people.length ? '<div class="stack">' + D.people.map(p => '<button type="button" class="rrow" data-a="mem" data-id="' + p.id + '"><span class="rt">' + esc(p.name) + '</span><span class="rs">' + nf0.format(p.goal.kcal) + ' kcal · ' + nf0.format(p.goal.agua) + ' ml</span></button>').join('') + '</div>' : '<p class="empty">Nenhum membro.</p>') + '<div class="btnrow"><button type="button" class="btn pri" data-a="madd">' + ic('plus', 'sm') + ' Adicionar membro</button></div>' + syncCard());
     case 'member': return sheet(o.id ? 'Editar membro' : 'Novo membro', memberForm(o));
     case 'cats': return catSheetHTML(o);
     case 'rren': return renHTML(o);
@@ -3138,6 +3261,7 @@ const INP = {
     });
   }
 };
+Object.assign(ACT, SYNC_ACT);
 ACT.restoreOk = function () { setTimeout(() => { syncCats(); render(); }, 0); const b = defaults(), d = U.restoreData; Object.keys(b).forEach(k => { if (d[k] === undefined) d[k] = b[k]; }); d.cfg = Object.assign(b.cfg, d.cfg); D = d; save(); applyCfg(); RECIPES.forEach(renderRecipe); U.ov = null; U.mp = null; render(); toast('Backup restaurado.'); };
 function onInput(e) { const t = e.target, f = t.dataset && t.dataset.i && INP[t.dataset.i]; if (f) f(t, e); }
 document.addEventListener('input', onInput);
@@ -3174,6 +3298,7 @@ function initNav() {
     applyNames();
     initNav(); try { history.replaceState(NAV, ''); } catch (e) {}
     render();
+    syncBoot();
   } catch (e) {
     $('#app').innerHTML = '<main class="wrap"><h1>Receitas</h1><p class="lede">Não consegui abrir as receitas. Abra o app uma vez com internet e tente de novo.</p></main>';
     window.__err = String(e && e.stack || e);
@@ -3182,5 +3307,7 @@ function initNav() {
 })();
 
 </script>
+<script src="plan-meta.js"></script>
+<script src="plan.js"></script>
 </body>
 </html>
