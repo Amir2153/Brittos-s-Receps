@@ -2059,7 +2059,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '3.6';
+const VERSION = '3.6.2';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -2522,12 +2522,12 @@ function screenInicio() {
 function screenReceitas() {
   if (!NAV.cat) {
     const cats = catNames();
-    return '<div class="cgrid">' + cats.map(c => { const n = RECIPES.filter(r => r.m.cat === c).length;
+    return '<div class="cgrid">' + cats.map(c => { const n = RECIPES.filter(r => inCat(r, c)).length;
       return '<button type="button" class="ccard" data-a="cat" data-c="' + esc(c) + '"><span class="ct">' + esc(c) + '</span><span class="cs">' + n + (n === 1 ? ' receita' : ' receitas') + '</span></button>'; }).join('') + '</div>' +
       '<div class="btnrow"><button type="button" class="btn" data-a="catman">' + ic('tag', 'sm') + ' Gerenciar categorias</button></div>' +
       '<p class="hint">Receitas novas entram pelo chat com o Claude. Categorias você cria, renomeia, apaga e ordena aqui; para mudar a de uma receita, use o botão de categoria dentro dela.</p>';
   }
-  const T = U.t.cat, list = RECIPES.filter(r => r.m.cat === NAV.cat);
+  const T = U.t.cat, list = RECIPES.filter(r => inCat(r, NAV.cat));
   const seg = (v, l, i) => '<button type="button" data-a="tview" data-v="' + v + '" aria-pressed="' + (T.view === v) + '">' + ic(i, 'sm') + ' ' + l + '</button>';
   const rows = applyT(list, T);
   return '<button type="button" class="back" data-a="back">← Categorias</button><h2>' + esc(NAV.cat) + '</h2>' +
@@ -2872,7 +2872,7 @@ function ovHTML() {
     case 'tcustom':
       return sheet('Tempo ativo máximo', '<label class="lab" for="cmin">Minutos</label><input id="cmin" class="inp" type="number" inputmode="numeric" min="1" max="600" value="' + (U.t[o.ctx].custom || '') + '"><div class="btnrow"><button type="button" class="btn pri" data-a="tcset">Aplicar</button><button type="button" class="btn" data-a="tcoff">Sem limite</button></div>', true);
     case 'funnel': {
-      const T = U.t[o.ctx], list = o.ctx === 'cat' ? RECIPES.filter(r => r.m.cat === NAV.cat) : RECIPES, vals = distinct(list, o.c), set = T.filt[o.c];
+      const T = U.t[o.ctx], list = o.ctx === 'cat' ? RECIPES.filter(r => inCat(r, NAV.cat)) : RECIPES, vals = distinct(list, o.c), set = T.filt[o.c];
       return sheet('Filtrar: ' + COLS[o.c].l, '<div class="btnrow"><button type="button" class="btn sm" data-a="fall">Selecionar todas</button><button type="button" class="btn sm" data-a="fnone">Limpar tudo</button></div><div class="stack">' +
         vals.map(v => '<label class="chk"><input type="checkbox" data-i="fchk" data-v="' + esc(v) + '"' + (!set || set.indexOf(v) >= 0 ? ' checked' : '') + '><span>' + esc(v) + '</span></label>').join('') + '</div>', true);
     }
@@ -3235,7 +3235,7 @@ const INP = {
   fam() {},
   mchk(t) { const T = U.t[U.ov.ctx], v = t.dataset.v, i = T.mains.indexOf(v); if (t.checked && i < 0) T.mains.push(v); if (!t.checked && i >= 0) T.mains.splice(i, 1); rerender(); },
   fchk(t) {
-    const o = U.ov, T = U.t[o.ctx], list = o.ctx === 'cat' ? RECIPES.filter(r => r.m.cat === NAV.cat) : RECIPES, all = distinct(list, o.c);
+    const o = U.ov, T = U.t[o.ctx], list = o.ctx === 'cat' ? RECIPES.filter(r => inCat(r, NAV.cat)) : RECIPES, all = distinct(list, o.c);
     let set = T.filt[o.c] ? T.filt[o.c].slice() : all.slice();
     const v = t.dataset.v, i = set.indexOf(v);
     if (t.checked && i < 0) set.push(v); if (!t.checked && i >= 0) set.splice(i, 1);
@@ -3309,5 +3309,6 @@ function initNav() {
 </script>
 <script src="plan-meta.js"></script>
 <script src="plan.js"></script>
+<script src="cats.js"></script>
 </body>
 </html>
