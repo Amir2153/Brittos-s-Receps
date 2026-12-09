@@ -244,7 +244,7 @@
     },
     eatLabel: 'Ovo consumido (sem casca)', of: 'ovo cozido', defaultEat: 100, chips: c => [{ label: '1 ovo · 50 g', g: 50 }, { label: '2 ovos · 100 g', g: 100 }, { label: '3 ovos · 150 g', g: 150 }]
   });
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'ovos', family: 'Ovos',
     meta: { cat: 'Café da manhã', tipo: 'Ovos', ativo: 5, pas: 5, main: ['Ovo'], eq: 'Frigideira ou panela' },
     menuDesc: 'Ovos mexidos no ponto e ovos cozidos com tempo exato.',
@@ -254,6 +254,30 @@
       { id: 'mexidos', label: 'Ovos mexidos', short: 'Mexidos', desc: 'Fogo controlado, clássico ou cremoso.', r: OV_MEXIDOS },
       { id: 'cozido', label: 'Ovos cozidos', short: 'Cozidos', desc: 'Mole, cremosa ou dura, com banho de gelo.', r: COZIDO }
     ]
-  }));
+  }, [
+ {
+  "id": "ovos",
+  "family": "Ovos mexidos",
+  "v": [
+   "mexidos"
+  ],
+  "base": [
+   "Ovos",
+   "Gordura (manteiga ou óleo)",
+   "Sal"
+  ]
+ },
+ {
+  "id": "ovoscozidos",
+  "family": "Ovos cozidos",
+  "v": [
+   "cozido"
+  ],
+  "base": [
+   "Ovos",
+   "Água"
+  ]
+ }
+]);
 
 })();

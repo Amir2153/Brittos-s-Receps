@@ -209,7 +209,7 @@
     fine: ['A carne perde cerca de 25% de água ao selar.']
   });
 
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'carne', family: 'Carne',
     meta: { cat: 'Carnes e frango', tipo: 'Carnes', ativo: 25, pas: 30, main: ['Carne'], eq: 'Kadai, frigideira ou pressão' },
     menuDesc: 'Carne moída, chili de búfalo com rajma e o tempero seco para carne.',
@@ -220,6 +220,46 @@
       { id: 'chili', label: 'Chili de búfalo com rajma', short: 'Chili', desc: 'Pressão, páprica defumada e taco seasoning.', r: CHILI },
       { id: 'tempero', label: 'Tempero seco para carne', short: 'Tempero seco', desc: 'Páprica defumada, italian seasoning, pimenta e sal.', r: TEMPERO }
     ]
-  }));
+  }, [
+ {
+  "id": "carne",
+  "family": "Carne moída refogada",
+  "v": [
+   "moida"
+  ],
+  "base": [
+   "Carne moída",
+   "Cebola",
+   "Alho",
+   "Sal"
+  ]
+ },
+ {
+  "id": "chili",
+  "family": "Chili com rajma",
+  "v": [
+   "chili"
+  ],
+  "base": [
+   "Carne (búfalo ou boi)",
+   "Feijão (rajma)",
+   "Cebola e alho",
+   "Tempero de chili (cominho, páprica, orégano, pimenta)"
+  ]
+ },
+ {
+  "id": "temperocarne",
+  "family": "Tempero seco para carne",
+  "v": [
+   "tempero"
+  ],
+  "base": [
+   "Sal",
+   "Pimenta-do-reino",
+   "Páprica",
+   "Ervas (italian seasoning)"
+  ]
+ }
+]);
 
 })();

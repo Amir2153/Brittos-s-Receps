@@ -86,7 +86,7 @@
       return [
         { id: 'm1', title: 'Primeira marinada', body: '<ul><li>Cortes fundos no frango (' + g('frango') + '). Esfregue limão, sal (' + g('sal') + ') e metade da kashmiri. <b>30 minutos</b>.</li></ul>', timers: [{ id: 'm1', label: 'Marinada 1', secs: 1800 }] },
         { id: 'm2', title: 'Segunda marinada', body: '<ul><li>Iogurte drenado (' + g('iogurte') + ') com alho e gengibre amassados, o resto da kashmiri, haldi, garam masala, jeera, dhania, methi esfregado entre as mãos e o óleo (' + g('oleo') + ').</li><li>Frango bem coberto, <b>6 a 12 horas</b> na geladeira.</li></ul>', timers: [{ id: 'm2', label: 'Marinada 2', secs: 21600 }] },
-        f === 'forno' ? { id: 'asa', title: 'Forno', body: '<ul><li>Tire da geladeira 20 minutos antes. Grade sobre assadeira, forno no máximo (250 °C) por <b>20 minutos</b>, vire, mais 8. Grill 3 minutos para tostar.</li></ul>', timers: [{ id: 'a1', label: 'Primeiro lado', secs: 1200 }, { id: 'a2', label: 'Segundo lado', secs: 480 }] }
+        f === 'forno' ? { id: 'asa', title: 'Forno', body: '<ul><li>Tire da geladeira 20 minutos antes. Grade sobre assadeira, forno no máximo (250 °C) por <b>20 minutos</b>, vire, mais 8. Grill 3 minutos para tostar.</li>' + FORNO([{ f: 'Pré-aquecer', T: 250, r: 'cb', min: '15 a 20 min' }, { f: 'Primeiro lado', T: 250, r: 'cb', min: '20 min' }, { f: 'Virar e assar', T: 250, r: 'cb', min: '8 min' }, { f: 'Tostar (grill)', T: 250, r: 'c', min: '3 min' }], { grade: 'do meio para cima' }) + '</ul>', timers: [{ id: 'a1', label: 'Primeiro lado', secs: 1200 }, { id: 'a2', label: 'Segundo lado', secs: 480 }] }
           : f === 'airfryer' ? { id: 'asa', title: 'Air fryer', body: '<ul><li>200 °C por <b>18 minutos</b>, virando na metade, em levas.</li></ul>', timers: [{ id: 'a1', label: 'Air fryer', secs: 1080 }] }
           : { id: 'asa', title: 'Tawa', body: '<ul><li>Tawa bem quente, tampada, <b>6 minutos</b> de cada lado em fogo médio; destampe no fim para tostar.</li></ul>', timers: [{ id: 'a1', label: 'Tawa', secs: 720 }] },
         { id: 'serve', title: 'Servir', body: '<ul><li>Com a cebola (' + g('cebola') + '), limão e chutney de hortelã.</li></ul>' }
@@ -184,7 +184,7 @@
     chana: { main: 'leg', macro: false },
     rajma: { main: 'leg', macro: false }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'indiana', family: 'Cozinha indiana',
     meta: { cat: 'Indiano', tipo: 'Tandoori, palak paneer, chana masala, rajma', ativo: 30, pas: 40, main: ['Frango', 'Paneer', 'Grão-de-bico', 'Rajma'], eq: 'Kadai, forno e pressão' },
     menuDesc: 'Tandoori chicken, palak paneer, chana masala e rajma.',
@@ -196,5 +196,57 @@
       { id: 'chana', label: 'Chana masala', short: 'Chana masala', desc: 'Grão-de-bico no masala de cebola e tomate.', r: CHANA },
       { id: 'rajma', label: 'Rajma', short: 'Rajma', desc: 'Feijão vermelho cremoso.', r: RAJMA }
     ]
-  }));
+  }, [
+ {
+  "id": "tandoori",
+  "family": "Tandoori chicken",
+  "v": [
+   "tandoori"
+  ],
+  "base": [
+   "Frango",
+   "Iogurte drenado",
+   "Alho e gengibre",
+   "Pimenta kashmiri e garam masala"
+  ]
+ },
+ {
+  "id": "palakpaneer",
+  "family": "Palak paneer",
+  "v": [
+   "palakpaneer"
+  ],
+  "base": [
+   "Espinafre (palak)",
+   "Paneer (ou tofu)",
+   "Cebola, alho e gengibre"
+  ]
+ },
+ {
+  "id": "chana",
+  "family": "Chana masala",
+  "v": [
+   "chana"
+  ],
+  "base": [
+   "Grão-de-bico",
+   "Cebola e tomate",
+   "Alho e gengibre",
+   "Chana masala"
+  ]
+ },
+ {
+  "id": "rajma",
+  "family": "Rajma",
+  "v": [
+   "rajma"
+  ],
+  "base": [
+   "Feijão vermelho (rajma)",
+   "Cebola e tomate",
+   "Alho e gengibre",
+   "Masalas"
+  ]
+ }
+]);
 })();

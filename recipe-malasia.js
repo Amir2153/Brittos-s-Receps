@@ -86,7 +86,7 @@
         { id: 'marina', title: 'Marinar', body: '<ul><li>Frango (' + g('frango') + ') com kunyit, metade do alho amassado e o sal (' + g('sal') + '). <b>1 hora</b> na geladeira.</li></ul>', timers: [{ id: 'marina', label: 'Marinada', secs: 3600 }] },
         { id: 'pasta', title: 'Pasta do percik', body: '<ul><li>Bata no pilão ou mixer: chalota, o resto do alho, serai (só a parte branca), lengkuas, gengibre e a cili hidratada.</li></ul>' },
         { id: 'molho', title: 'Molho percik', body: '<ul><li>Óleo (' + g('oleo') + '), a pasta em fogo médio <b>5 minutos</b>, até perfumar.</li><li>Santan (' + g('santan') + '), asam e gula melaka. Fogo baixo, mexendo, <b>10 minutos</b>, até engrossar como um molho de passar.</li></ul>', timers: [{ id: 'pasta', label: 'Pasta', secs: 300 }, { id: 'molho', label: 'Molho', secs: 600 }] },
-        { id: 'grelha', title: 'Grelhar e pincelar', body: '<ul><li>Forno 220 °C (ou grelha) por <b>15 minutos</b>.</li><li>Pincele com o percik, vire, pincele de novo: 3 rodadas de <b>5 minutos</b>, até caramelizar.</li></ul>', timers: [{ id: 'g1', label: 'Primeira etapa', secs: 900 }, { id: 'g2', label: 'Rodadas de molho', secs: 900 }] }
+        { id: 'grelha', title: 'Grelhar e pincelar', body: '<ul><li>Forno 220 °C (ou grelha) por <b>15 minutos</b>.</li>' + FORNO([{ f: 'Pré-aquecer', T: 220, r: 'cb', min: '10 a 15 min' }, { f: 'Assar pincelando', T: 220, r: 'cb', min: '15 min' }, { f: 'Tostar o molho', T: 220, r: 'c', min: '2 a 3 min' }], { grade: 'do meio para cima' }) + '<li>Pincele com o percik, vire, pincele de novo: 3 rodadas de <b>5 minutos</b>, até caramelizar.</li></ul>', timers: [{ id: 'g1', label: 'Primeira etapa', secs: 900 }, { id: 'g2', label: 'Rodadas de molho', secs: 900 }] }
       ];
     },
     eatLabel: 'Ayam percik consumido', of: 'frango com o molho', defaultEat: 230,
@@ -179,7 +179,7 @@
     ulam: { main: 'arroz', free: ['peixe'], lev: { peixe: [0.5, 2], kerisik: [0.3, 1], arroz: [0.6, 1] } },
     curryverde: { main: 'frango', lev: { santan: [0.5, 1], berinjela: [0.5, 2] } }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'malasia', family: 'Cozinha malaia e tailandesa',
     meta: { cat: 'Malaio', tipo: 'Ayam percik, nasi ulam, curry verde', ativo: 30, pas: 30, main: ['Frango', 'Peixe', 'Arroz'], eq: 'Wok, forno e panela de arroz' },
     menuDesc: 'Ayam percik, nasi ulam e frango ao curry verde tailandês.',
@@ -190,5 +190,43 @@
       { id: 'ulam', label: 'Nasi ulam', short: 'Nasi ulam', desc: 'Arroz com ervas cruas e peixe.', r: ULAM },
       { id: 'curryverde', label: 'Frango ao curry verde tailandês', short: 'Curry verde', desc: 'Santan, berinjela e manjericão.', r: CURRY }
     ]
-  }));
+  }, [
+ {
+  "id": "percik",
+  "family": "Ayam percik",
+  "v": [
+   "percik"
+  ],
+  "base": [
+   "Frango",
+   "Molho percik (leite de coco, temperos e tamarindo)"
+  ]
+ },
+ {
+  "id": "nasiulam",
+  "family": "Nasi ulam",
+  "v": [
+   "ulam"
+  ],
+  "base": [
+   "Arroz",
+   "Ervas ulam picadas",
+   "Peixe grelhado desfiado",
+   "Kerisik"
+  ]
+ },
+ {
+  "id": "curryverde",
+  "family": "Frango ao curry verde tailandês",
+  "v": [
+   "curryverde"
+  ],
+  "base": [
+   "Frango",
+   "Pasta de curry verde",
+   "Leite de coco",
+   "Legumes"
+  ]
+ }
+]);
 })();

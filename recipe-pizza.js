@@ -40,6 +40,8 @@
   const FLOUR_STRONG = Object.assign({}, FLOUR_AP, { kcal: 361, carb: 72.5, prot: 12.0, fat: 1.7, sat: 0.24, mono: 0.14, poly: 0.70 });
   const YEAST_N = { kcal: 325, carb: 41.22, prot: 40.44, fat: 7.61, b1: 2.43, b3: 39.7, fol: 2340 };
   const SALT_N = { na: 39340 };
+  const WHEY_N = { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 };
+  const WHEY_W = 0.93;
   const OLIVE_N = { kcal: 884, fat: 100, sat: 13.8, mono: 73, poly: 10.5, trans: 0, chol: 0 };
   const SUGAR_N = { kcal: 387, carb: 100, sugar: 100, addsugar: 100 };
   /* Tomate pelado ou triturado em lata, sem sal adicionado (USDA). Mussarela de leite integral (USDA). */
@@ -63,9 +65,11 @@
     const saltK = S.salt * (o.salt === 'low' ? 0.7 : 1);
     const k = 1 + hyd + saltK + S.yeast + S.oil + S.sugar;
     const flOrig = n * ball * (1 + SCRAP) / k;
+    const soroOn = o.liq === 'soro';
     const mk = fl => ({
       flour: use('flour') ? Math.round(fl) : 0,
-      water: use('water') ? Math.round(fl * hyd) : 0,
+      water: use('water') && !soroOn ? Math.round(fl * hyd) : 0,
+      soro: use('water') && soroOn ? Math.round(fl * hyd / WHEY_W) : 0,
       salt: use('salt') ? Math.round(fl * saltK * 10) / 10 : 0,
       yeast: use('yeast') ? Math.max(0.5, Math.round(fl * S.yeast * 10) / 10) : 0,
       oil: S.oil ? Math.round(fl * S.oil) : 0,
@@ -83,7 +87,14 @@
     const x = flEd ? Object.assign(mk(fov), tops) : Object.assign({}, b0);
     if (flEd) x.flour = fov;
     Object.keys(ov).forEach(kk => { if (kk === 'flour') return; const v = Number(ov[kk]); if (b0[kk] > 0 && isFinite(v) && v >= 0) x[kk] = v; });
-    const dough = x.flour + x.water + x.salt + x.yeast + x.oil + x.sugar;
+    let needW = 0, soroSh = 0;
+    if (soroOn && use('water')) {
+      needW = x.flour * hyd;
+      const wv = Number(ov.water);
+      if (!(ov.water != null && isFinite(wv) && wv >= 0)) { x.water = Math.round(Math.max(0, needW - x.soro * WHEY_W)); b0.water = x.water; }
+      soroSh = Math.min(1, x.soro * WHEY_W / Math.max(1, needW));
+    }
+    const dough = x.flour + x.water + x.soro + x.salt + x.yeast + x.oil + x.sugar;
     const lots = x.flour > LOT_MAX ? Math.ceil(x.flour / LOT_SPLIT) : 1;
     const perFlour = x.flour / lots;
     const tier = o.metodo === 'mao' ? (x.flour > 1000 ? 'hsplit' : 'hand') : perFlour < 250 ? 'small' : perFlour <= 900 ? 'ok' : perFlour <= LOT_MAX ? 'limit' : 'split';
@@ -102,16 +113,16 @@
     const place = env.place === 'auto' || !PLACES[env.place] || env.place === 'geladeira' ? auto : env.place;
     const Tf = placeTemp(env, place), where = PLACES[place].label.toLowerCase() + ', ' + nf0.format(Tf) + ' °C';
     /* tempo de fermentação: cada 8 °C dobra ou divide pela metade; referência 26 °C. Usa a média entre massa e cozinha. */
-    const tf = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - (Tf + doughT) / 2) / 8)));
+    const tf = Math.min(2.3, Math.max(0.5, Math.pow(2, (REF_ROOM - (Tf + doughT) / 2) / 8) * (1 + 0.15 * soroSh)));
     const tA = Math.min(2, Math.max(0.5, Math.pow(2, (REF_ROOM - Tf) / 8)));
-    return { env, mao, auto, place, Tf, where, fr, room, wt, doughT, waterRec, tf, tA, o, S, F, n, ball, diam, hyd, x, b0, use, dough, lots, perFlour, tier, pieceRaw, top, doughCooked, cooked, perPizza, perServ, style: o.style || 'napoli', fresh: o.yeast === 'fresh' };
+    return { soroOn, soroSh, needW, env, mao, auto, place, Tf, where, fr, room, wt, doughT, waterRec, tf, tA, o, S, F, n, ball, diam, hyd, x, b0, use, dough, lots, perFlour, tier, pieceRaw, top, doughCooked, cooked, perPizza, perServ, style: o.style || 'napoli', fresh: o.yeast === 'fresh' };
   }
 
   function mixOf(c, enr) {
     const x = c.x, strong = c.o.flour !== 'ap';
     const fN = Object.assign({}, strong ? FLOUR_STRONG : FLOUR_AP, { fe: enr ? 4.0 : 1.0, fol: enr ? 238 : 0 });
     return { comps: [
-      { g: x.flour, moist: 13, n: fN }, { g: x.water, moist: 100 }, { g: x.salt, moist: 0, n: SALT_N },
+      { g: x.flour, moist: 13, n: fN }, { g: x.water, moist: 100 }, { g: x.soro, moist: 93, n: WHEY_N }, { g: x.salt, moist: 0, n: SALT_N },
       { g: x.yeast, moist: 5, n: YEAST_N }, { g: x.oil * OIL_D, moist: 0, n: OLIVE_N }, { g: x.sugar, moist: 0, n: SUGAR_N },
       { g: x.panoil * OIL_D, moist: 0, n: OLIVE_N },
       { g: x.sauce, moist: 92, n: TOMATO_N }, { g: x.ssalt, moist: 0, n: SALT_N }, { g: x.cheese, moist: 50, n: MOZZ_N }
@@ -125,6 +136,7 @@
       vs: dec ? gs(x[id]) : g0(x[id]), ps: pl(x[id], dec), h, orig: c.b0[id], num: x[id], u: 'g' });
     key('flour', c.F.label, c.F.sub, '≈ ' + spoon(x.flour / L / 120, 'xícara de chá', 'xícaras de chá'));
     key('water', 'Água (pani) a ' + c.wt + ' °C', (c.wt <= 8 ? 'com gelo; o gelo conta no peso' : 'o termômetro na água') + ' (1 g = 1 ml)' + (c.style === 'teglia' ? '. Guarde 10% para o fim da sova' : ''), '');
+    if (c.soroOn && c.b0.soro > 0) out.push({ id: 'soro', name: 'Soro do iogurte a ' + c.wt + ' °C', sub: 'toque no número e digite quantos ml você tem (1 ml ≈ 1 g); a água acima completa o resto', vs: g0(x.soro), ps: pl(x.soro), orig: c.b0.soro, num: x.soro, u: 'g' });
     key('salt', 'Sal fino (namak)', c.o.salt === 'low' ? 'reduzido: 70% do tradicional' : '', x.salt / L <= 45 ? '≈ ' + spoon(x.salt / L / 14, 'colher de sopa rasa', 'colheres de sopa rasas') : '', true);
     key('yeast', 'Fermento biológico seco instantâneo (khameer)', c.fresh ? 'usando fresco: ' + gs(x.yeast * 3) + ' (3 vezes o seco)' : 'fresco: use 3 vezes este peso',
       !c.fresh && x.yeast / L <= 12 ? '≈ ' + spoon(x.yeast / L / 3, 'colher de chá rasa', 'colheres de chá rasas') : '', true);
@@ -178,7 +190,7 @@
   function bakeStep(c) {
     const s = c.style;
     if (s === 'teglia') return { id: 'assar', title: 'Assar em duas fases', body: '<ul>' +
-      '<li>Forno a <b>250 °C</b> (máximo), grade na parte <b>de baixo</b>, preaquecido por <b>30 minutos</b>.</li>' +
+      '' + FORNO([{ f: 'Pré-aquecer', T: 250, r: 'cb', min: '30 min' }, { f: 'Fase 1, base (grade de baixo)', T: 250, r: 'b', min: '10 a 12 min' }, { f: 'Fase 2, cobertura (grade do meio)', T: 250, r: 'cb', min: '8 a 10 min' }]) + '<li>Forno a <b>250 °C</b> (máximo), grade na parte <b>de baixo</b>, preaquecido por <b>30 minutos</b>.</li>' +
       '<li>Fase 1: só o molho' + (c.top ? ' (' + g0(c.x.sauce / c.n) + ' por assadeira)' : '') + ', <b>10 a 12 minutos</b>, até a base dourar (levante uma ponta com a espátula).</li>' +
       '<li>Fase 2: o queijo' + (c.top ? ' (' + g0(c.x.cheese / c.n) + ')' : '') + ' e o resto da cobertura, e mais <b>8 a 10 minutos</b> na grade do meio. Queijo de búfala ou ingredientes delicados entram só nos últimos 3 minutos.</li>' +
       '<li>Assadeira: ferro ou aço azul doura melhor; alumínio funciona, com um pouco mais de tempo; antiaderente não pode passar de 260 °C.</li>' +
@@ -188,8 +200,9 @@
     const look = { napoli: 'a borda inflar e dourar com pintas escuras', ny: 'a base ficar firme, dobrável e dourada por baixo', romana: 'a massa ficar dourada e crocante até o centro', rapida: 'a borda dourar e a base soar oca ao bater' }[s];
     return { id: 'assar', title: 'Montar e assar', body: '<ul>' +
       '<li>Monte rápido sobre uma pá ou tábua com semolina' + (c.top ? ': ' + g0(c.x.sauce / c.n) + ' de molho espalhado com as costas da colher, deixando a borda livre, e ' + g0(c.x.cheese / c.n) + ' de queijo' : '') + '. Excesso de molho encharca o centro.</li>' +
+      FORNO([{ f: 'Pré-aquecer com a pedra ou chapa dentro', r: 'cb', min: '45 min' }, { f: 'Assar', r: (s === 'romana' || s === 'rapida') ? 'cb' : 'b', min: (s === 'napoli' || s === 'ny' ? (t[0] - 1) + ' a ' + (t[1] - 1) : t[0] + ' a ' + t[1]) + ' min' }].concat(s === 'napoli' || s === 'ny' ? [{ f: 'Dourar o topo', r: 'c', min: 'o último minuto' }] : []), { grade: 'do meio para cima (pedra a uns 15 cm da resistência de cima)', nota: 'Na temperatura máxima do forno.' }) +
       '<li>Deslize sobre a pedra ou chapa quente. Forno ' + temp + ', por <b>' + t[0] + ' a ' + t[1] + ' minutos</b>, até ' + look + '.</li>' +
-      (s === 'napoli' || s === 'ny' ? '<li>Se o forno tiver grill, ligue no último minuto para dourar o topo.</li>' : '') +
+      
       '<li>Entre uma pizza e outra, deixe a pedra recuperar o calor por <b>5 minutos</b>.</li>' +
       '</ul>', timers: [{ id: 'assar', label: 'Assar', secs: t[2] }, { id: 'recup', label: 'Pedra recupera o calor', secs: 300 }] };
   }
@@ -199,10 +212,11 @@
     const lotNote = L > 1 ? '<p class="lotnote">Etapas 1 a 3: repita para cada um dos ' + L + ' lotes, com a coluna “Por lote”.</p>' : '';
     const out = [];
     const wTeg = s === 'teglia' ? p(x.water) * 0.9 : p(x.water);
+    const sTeg = s === 'teglia' && !(x.water > 0) ? p(x.soro) * 0.9 : p(x.soro);
     out.push({ id: 'mont', title: 'Montar a tigela', body: lotNote + '<ul>' +
       (c.mao ? '<li>Tigela grande, raspador e bancada limpa e seca.</li>' : '<li>Encaixe o <b>gancho de massa</b>. Não use a pá chata nem o batedor de claras.</li>') +
-      '<li>Na tigela, pese <b>' + g0(wTeg) + '</b> de água a <b>' + c.wt + ' °C</b>' + (c.wt <= 8 ? ', com gelo. O gelo conta no peso; se sobrar gelo inteiro, tire e complete com água gelada até o mesmo peso' : '') + '. Confira com o termômetro.</li>' +
-      (s === 'teglia' ? '<li>Separe num copo os outros <b>' + g0(p(x.water) * 0.1) + '</b> de água: entram no fim da sova.</li>' : '') +
+      '<li>Na tigela, pese ' + (x.soro > 0 ? '<b>' + g0(sTeg) + '</b> de soro do iogurte' + (wTeg > 0.5 ? ' e ' : '') : '') + (wTeg > 0.5 || !(x.soro > 0) ? '<b>' + g0(wTeg) + '</b> de água' : '') + ' a <b>' + c.wt + ' °C</b>' + (c.wt <= 8 ? ', com gelo. O gelo conta no peso; se sobrar gelo inteiro, tire e complete com água gelada até o mesmo peso' : '') + '. Confira com o termômetro.</li>' +
+      (s === 'teglia' ? '<li>Separe num copo os outros <b>' + g0(x.water > 0 ? p(x.water) * 0.1 : p(x.soro) * 0.1) + '</b> de ' + (x.water > 0 ? 'água' : 'soro') + ': entram no fim da sova.</li>' : '') +
       (x.salt ? '<li>Junte <b>' + gs(p(x.salt)) + '</b> de sal' + (x.sugar ? ' e <b>' + g0(p(x.sugar)) + '</b> de açúcar' : '') + ' e mexa até dissolver.</li>' : '') +
       '</ul><p class="tip">Com a sala a ' + nf0.format(c.room) + ' °C e água a ' + c.wt + ' °C, a massa deve sair da sova por volta de <b>' + nf0.format(c.doughT) + ' °C</b> (ideal 23 a 25 °C). A sova esquenta a massa: por isso a água fria.</p>' });
     if (c.mao) {
@@ -319,6 +333,7 @@
       { id: 'ball', label: 'Peso de cada disco (massa crua)', choices: [{ id: 'auto', label: 'Padrão do estilo' }].concat(BALLS.map(b => ({ id: String(b), label: b + ' g' }))), def: 'auto' },
       { id: 'flour', label: 'Farinha', choices: [{ id: 'f00', label: 'Tipo 00' }, { id: 'bread', label: 'De pão' }, { id: 'ap', label: 'Comum' }], def: 'f00' },
       { id: 'top', label: 'Cobertura', choices: [{ id: 'full', label: 'Molho e queijo' }, { id: 'none', label: 'Só a massa' }], def: 'full' },
+      { id: 'liq', label: 'Líquido da massa', choices: [{ id: 'agua', label: 'Água' }, { id: 'soro', label: 'Soro do iogurte + água' }], def: 'agua' },
       { id: 'salt', label: 'Sal', choices: [{ id: 'std', label: 'Tradicional' }, { id: 'low', label: 'Reduzido' }], def: 'std' }
     ],
     climate: { title: 'Antes de começar: temperatura', lede: 'Meça a sala e o lado de fora. O cartão calcula a água para a massa sair a 24 °C, ajusta os tempos de fermentação e sugere onde deixar a massa crescer.', places: ['sala', 'fora', 'forno'] },
@@ -335,6 +350,11 @@
         { k: (c.style === 'teglia' ? 'Assadeira inteira' : 'Pizza inteira') + (c.top ? ', com molho e queijo' : ', só a massa'), v: nf0.format(n.kcal * c.perPizza / 100) + ' kcal', s: nf0.format(c.perPizza) + ' g assada · porção (' + c.S.servTxt + '): ' + nf0.format(n.kcal * f) + ' kcal, ' + nf0.format(n.prot * f) + ' g de proteína, ' + nf0.format(n.na * f) + ' mg de sódio' }
       ];
       c.verdicts = verdicts(c, n);
+      if (c.soroOn && c.x.soro > 0) {
+        const mx = c.needW / WHEY_W;
+        if (c.x.soro > mx * 1.02) c.verdicts.push({ cls: 'warn', pill: 'Soro demais', title: 'A massa só leva ' + g0(mx) + ' de soro', desc: 'Passou da hidratação do estilo: a massa fica mole. Use ' + g0(mx) + ' (sem água) e guarde o resto do soro na geladeira por até 5 dias.' });
+        else c.verdicts.push({ cls: 'good', pill: 'Soro', title: g0(c.x.soro) + ' de soro + ' + g0(c.x.water) + ' de água', desc: 'O cartão completa com água o que falta para a hidratação (o soro tem uns 93% de água). Digite no número do soro quanto você tem.' + (c.soroSh > 0.25 ? ' Fermentação uns ' + nf0.format(15 * c.soroSh) + '% mais lenta (já está nos tempos). A lactose doura a borda mais rápido: no forno no máximo, olhe a partir do tempo mínimo.' : '') });
+      }
       {
         const e = c.env, out = [], tips = [];
         if (e.room > 30) out.push({ cls: 'crit', pill: 'Sala quente', title: 'Sala a ' + nf0.format(e.room) + ' °C', desc: 'A massa esquenta na sova e corre na fermentação. Água bem gelada, farinha na geladeira antes e menos tempo fora da geladeira.' });

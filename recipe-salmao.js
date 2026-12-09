@@ -187,7 +187,7 @@
     eatLabel: 'Salmon bake consumido', of: 'salmon bake (sem tarê)', defaultEat: 250,
     fine: ['Do shoyu do salmão, o cartão conta 70% (o resto fica na tigela). O tarê não está incluído: some à parte.']
   });
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'salmao', family: 'Salmão',
     meta: { cat: 'Japonês', tipo: 'Peixes', ativo: 60, pas: 75, main: ['Salmão'], eq: 'Frigideira' },
     menuDesc: 'Salmon bake com nori na frigideira e o molho tarê sem mirin.',
@@ -197,6 +197,32 @@
       { id: 'bake', label: 'Salmon bake com nori', short: 'Salmon bake', desc: 'Arroz prensado, iogurte drenado, salmão e pele crocante.', r: SALMON },
       { id: 'tare', label: 'Molho tarê sem mirin', short: 'Tarê', desc: 'Reduzido até o peso certo da panela.', r: SA_TARE }
     ]
-  }));
+  }, [
+ {
+  "id": "salmao",
+  "family": "Salmon bake com nori",
+  "v": [
+   "bake"
+  ],
+  "base": [
+   "Arroz japonês temperado",
+   "Salmão",
+   "Creme (iogurte drenado)",
+   "Nori"
+  ]
+ },
+ {
+  "id": "tare",
+  "family": "Molho tarê",
+  "v": [
+   "tare"
+  ],
+  "base": [
+   "Shoyu",
+   "Açúcar",
+   "Água"
+  ]
+ }
+]);
 
 })();

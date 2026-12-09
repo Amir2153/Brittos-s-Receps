@@ -793,7 +793,7 @@
   });
   const CURRY_CASA = curryOf(false), CURRY_LEVE = curryOf(true);
 
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'frango', family: 'Frango',
     meta: { cat: 'Carnes e frango', tipo: 'Frango', ativo: 25, pas: 40, main: ['Peito de frango'], eq: 'Frigideira, kadai ou pressão' },
     menuDesc: 'Grelhado com salga a seco, curry da casa e leve, xadrez e estrogonofe: uma receita, cinco jeitos.',
@@ -806,6 +806,63 @@
       { id: 'xadrez', label: 'Frango xadrez', short: 'Xadrez', desc: 'Na kadai, pimentões e amendoim, sem sal adicionado.', r: FR_XADREZ },
       { id: 'estrogonofe', label: 'Estrogonofe de frango', short: 'Estrogonofe', desc: 'Com creme de ricota no lugar do creme de leite.', r: FR_ESTROGONOFE }
     ]
-  }));
+  }, [
+ {
+  "id": "frango",
+  "family": "Frango grelhado",
+  "v": [
+   "grelhado"
+  ],
+  "base": [
+   "Peito de frango",
+   "Sal",
+   "Um pouco de gordura (azeite)"
+  ]
+ },
+ {
+  "id": "murghcurry",
+  "family": "Murgh curry (frango ao curry)",
+  "v": [
+   "currycasa",
+   "curryleve"
+  ],
+  "base": [
+   "Frango",
+   "Cebola",
+   "Alho e gengibre",
+   "Tomate",
+   "Masalas (haldi, coentro, pimenta, garam masala)"
+  ],
+  "vlede": "Mesmo curry: a da casa leva ghee e mais gordura; a leve fica em 5 ml de óleo por porção."
+ },
+ {
+  "id": "frangoxadrez",
+  "family": "Frango xadrez",
+  "v": [
+   "xadrez"
+  ],
+  "base": [
+   "Frango em cubos",
+   "Pimentões",
+   "Cebola",
+   "Amendoim",
+   "Shoyu",
+   "Amido de milho"
+  ]
+ },
+ {
+  "id": "estrogonofe",
+  "family": "Estrogonofe de frango",
+  "v": [
+   "estrogonofe"
+  ],
+  "base": [
+   "Frango em tiras",
+   "Cebola",
+   "Molho de tomate",
+   "Creme (aqui, creme de ricota)"
+  ]
+ }
+]);
 
 })();

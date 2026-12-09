@@ -165,7 +165,7 @@
       return [
         { id: 'tempera', title: 'Temperar', body: '<ul><li>Peixe (' + g('peixe') + ') seco no papel, com páprica, cominho, alho em pó, metade do limão, sal (' + g('sal') + ') e metade do óleo. <b>10 minutos</b>.</li></ul>', timers: [{ id: 'tempera', label: 'Tempero', secs: 600 }] },
         { id: 'salada', title: 'Salada e molho', body: '<ul><li>Repolho com cebola, coentro e o resto do limão. Aperte com as mãos para amaciar.</li><li>Iogurte (' + g('iogurte') + ') com 1 colher de limão.</li></ul>' },
-        forno ? { id: 'forno', title: 'Assar', body: '<ul><li>Assadeira untada com o resto do óleo, 220 °C por <b>10 a 12 minutos</b>. Lasque com o garfo.</li></ul>', timers: [{ id: 'forno', label: 'Forno', secs: 660 }] }
+        forno ? { id: 'forno', title: 'Assar', body: '<ul><li>Assadeira untada com o resto do óleo, 220 °C por <b>10 a 12 minutos</b>. Lasque com o garfo.</li>' + FORNO([{ f: 'Pré-aquecer', T: 220, r: 'cb', min: '10 a 15 min' }, { f: 'Assar', T: 220, r: 'cb', min: '10 a 12 min' }], { grade: 'do meio' }) + '</ul>', timers: [{ id: 'forno', label: 'Forno', secs: 660 }] }
           : { id: 'frig', title: 'Grelhar', body: '<ul><li>Frigideira bem quente com o resto do óleo, <b>3 minutos</b> de cada lado, sem mexer. Lasque.</li></ul>', timers: [{ id: 'frig', label: 'Peixe', secs: 360 }] },
         { id: 'monta', title: 'Montar', body: '<ul><li>' + (q.wrap ? 'Tortilha aquecida, ' : '') + 'peixe, salada e molho por cima.</li></ul>' }
       ];
@@ -214,7 +214,7 @@
     tacos: { main: 'peixe', free: ['wrap', 'iogurte'], lev: { wrap: [0, 1.5], iogurte: [0.5, 2], oleo: [0.3, 1] } },
     refrito: { main: 'feijao', macro: false }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'mexico', family: 'Cozinha mexicana',
     meta: { cat: 'Mexicano', tipo: 'Fajitas, burrito bowl, tacos, refrito', ativo: 30, pas: 30, main: ['Frango', 'Carne', 'Peixe', 'Feijão'], eq: 'Frigideira' },
     menuDesc: 'Fajitas de frango, burrito bowl de carne, tacos de peixe e feijão refrito leve.',
@@ -226,5 +226,56 @@
       { id: 'tacos', label: 'Tacos de peixe', short: 'Tacos', desc: 'Peixe grelhado, repolho roxo e iogurte.', r: TACOS },
       { id: 'refrito', label: 'Feijão refrito leve', short: 'Refrito', desc: 'Amassado com pouco óleo.', r: REFRITO }
     ]
-  }));
+  }, [
+ {
+  "id": "fajitas",
+  "family": "Fajitas de frango",
+  "v": [
+   "fajitas"
+  ],
+  "base": [
+   "Frango em tiras",
+   "Pimentões e cebola",
+   "Cominho, páprica e limão"
+  ]
+ },
+ {
+  "id": "burritobowl",
+  "family": "Burrito bowl de carne",
+  "v": [
+   "bowl"
+  ],
+  "base": [
+   "Carne temperada",
+   "Arroz",
+   "Feijão",
+   "Pico de gallo"
+  ]
+ },
+ {
+  "id": "tacospeixe",
+  "family": "Tacos de peixe",
+  "v": [
+   "tacos"
+  ],
+  "base": [
+   "Peixe branco",
+   "Tortilha",
+   "Repolho roxo",
+   "Molho de iogurte e limão"
+  ]
+ },
+ {
+  "id": "feijaorefrito",
+  "family": "Feijão refrito leve",
+  "v": [
+   "refrito"
+  ],
+  "base": [
+   "Feijão cozido",
+   "Cebola e alho",
+   "Cominho"
+  ]
+ }
+]);
 })();

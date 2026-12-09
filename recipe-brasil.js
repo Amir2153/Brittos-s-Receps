@@ -118,7 +118,7 @@
         { id: 'mandioca', title: 'Cozinhar a mandioca', body: '<ul><li>Mandioca (' + g('mandioca') + ') em pedaços, coberta de água, na pressão: <b>15 minutos</b> depois do apito. Tem que desmanchar no garfo.</li><li>Escorra, tire o fio do meio e amasse quente com o leite (' + g('leite') + '), a ricota (' + g('ricota') + ') e o sal (' + g('salmd') + ').</li></ul>', timers: [{ id: 'mandioca', label: 'Mandioca', secs: 900 }] },
         { id: 'frango', title: 'Cozinhar e desfiar o frango', body: '<ul><li>Frango em pedaços grandes, com água pela metade, na pressão por <b>10 minutos</b>. Desfie com dois garfos.</li><li>Guarde 1 concha do caldo.</li></ul>', timers: [{ id: 'frango', label: 'Frango', secs: 600 }] },
         { id: 'recheio', title: 'Recheio', body: '<ul><li>Óleo (' + g('oleo') + '), cebola até ficar macia (4 minutos) e alho por 1 minuto.</li><li>Tomate até desmanchar, 5 minutos. Frango desfiado, sal (' + g('salfr') + '), o caldo guardado e o cheiro-verde. Deixe úmido, não seco.</li></ul>', timers: [{ id: 'recheio', label: 'Recheio', secs: 540 }] },
-        { id: 'monta', title: 'Montar e gratinar', body: '<ul><li>Recheio no fundo do refratário, purê por cima, alisado com a espátula' + (q.mussarela ? ', mussarela (' + g('mussarela') + ')' : q.parmesao ? ', parmesão (' + g('parmesao') + ')' : '') + '.</li><li>Forno a 220 °C por <b>20 minutos</b>, até dourar.</li></ul>', timers: [{ id: 'forno', label: 'Forno', secs: 1200 }] }
+        { id: 'monta', title: 'Montar e gratinar', body: '<ul><li>Recheio no fundo do refratário, purê por cima, alisado com a espátula' + (q.mussarela ? ', mussarela (' + g('mussarela') + ')' : q.parmesao ? ', parmesão (' + g('parmesao') + ')' : '') + '.</li><li>Forno a 220 °C por <b>20 minutos</b>, até dourar.</li>' + FORNO([{ f: 'Pré-aquecer', T: 220, r: 'cb', min: '10 a 15 min' }, { f: 'Assar', T: 220, r: 'cb', min: '15 min' }, { f: 'Gratinar', T: 220, r: 'c', min: 'os últimos 5 min' }], { grade: 'do meio' }) + '</ul>', timers: [{ id: 'forno', label: 'Forno', secs: 1200 }] }
       ];
     },
     eatLabel: 'Escondidinho consumido', of: 'escondidinho pronto', defaultEat: 450,
@@ -211,7 +211,7 @@
     moqueca: { main: 'peixe', macro: false },
     picadinho: { main: 'carne', lev: { batata: [0.5, 2], oleo: [0.3, 1] } }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'brasil', family: 'Cozinha brasileira',
     meta: { cat: 'Brasileiro', tipo: 'Feijão, escondidinho, moqueca, picadinho', ativo: 30, pas: 40, main: ['Feijão', 'Frango', 'Peixe', 'Carne'], eq: 'Panela de pressão' },
     menuDesc: 'Feijão carioca, escondidinho de frango com mandioca, moqueca de peixe e picadinho com legumes.',
@@ -223,5 +223,56 @@
       { id: 'moqueca', label: 'Moqueca de peixe', short: 'Moqueca', desc: 'Abafada, com santan e sawit merah.', r: MOQUECA },
       { id: 'picadinho', label: 'Picadinho de carne com legumes', short: 'Picadinho', desc: 'Carne magra, cenoura, batata e vagem.', r: PICADINHO }
     ]
-  }));
+  }, [
+ {
+  "id": "feijao",
+  "family": "Feijão carioca caseiro",
+  "v": [
+   "feijao"
+  ],
+  "base": [
+   "Feijão carioca",
+   "Cebola e alho",
+   "Louro",
+   "Sal"
+  ]
+ },
+ {
+  "id": "escondidinho",
+  "family": "Escondidinho de frango com mandioca",
+  "v": [
+   "escondidinho"
+  ],
+  "base": [
+   "Mandioca (purê)",
+   "Frango desfiado",
+   "Tomate e cebola"
+  ]
+ },
+ {
+  "id": "moqueca",
+  "family": "Moqueca de peixe",
+  "v": [
+   "moqueca"
+  ],
+  "base": [
+   "Peixe branco firme",
+   "Leite de coco",
+   "Tomate, cebola e pimentões",
+   "Coentro"
+  ]
+ },
+ {
+  "id": "picadinho",
+  "family": "Picadinho de carne com legumes",
+  "v": [
+   "picadinho"
+  ],
+  "base": [
+   "Carne em cubos",
+   "Cebola, alho e tomate",
+   "Legumes (cenoura, batata, vagem)"
+  ]
+ }
+]);
 })();

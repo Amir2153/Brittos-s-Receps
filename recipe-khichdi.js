@@ -297,7 +297,7 @@
     eatLabel: 'Dal consumido', of: 'dal pronto', defaultEat: 280,
     fine: ['Quantidades reconstruídas das conversas de outubro: confira com o que você costuma usar e edite na tabela. Dhuli moong é o dal mais leve para o intestino fora de crise.']
   });
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'khichdi', family: 'Dal',
     meta: { cat: 'Indiano', tipo: 'Leguminosas', ativo: 15, pas: 40, main: ['Dal'], eq: 'Panela comum ou de pressão' },
     menuDesc: 'Moong dal na panela comum, moong com palak na pressão e khichdi proteico.',
@@ -308,6 +308,35 @@
       { id: 'moong', label: 'Moong dal na panela comum', short: 'Moong comum', desc: '1 hora de molho, alho e cebola.', r: moongOf(false) },
       { id: 'moongpalak', label: 'Moong dal com palak', short: 'Moong com palak', desc: 'Na pressão, com espinafre.', r: moongOf(true) }
     ]
-  }));
+  }, [
+ {
+  "id": "khichdi",
+  "family": "Khichdi proteico",
+  "v": [
+   "khichdi"
+  ],
+  "base": [
+   "Dal (chana dal)",
+   "Arroz",
+   "Cúrcuma (haldi) e cominho",
+   "Água"
+  ]
+ },
+ {
+  "id": "moongdal",
+  "family": "Moong dal",
+  "v": [
+   "moong",
+   "moongpalak"
+  ],
+  "base": [
+   "Moong dal",
+   "Tadka: óleo, cominho, alho, cebola",
+   "Haldi",
+   "Sal"
+  ],
+  "vlede": "Mesmo dal: a variação com palak leva espinafre e tomate a mais."
+ }
+]);
 
 })();

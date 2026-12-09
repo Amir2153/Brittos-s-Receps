@@ -164,7 +164,7 @@
     teriyaki: { main: 'peixe', lev: { oleo: [0.3, 1], acucar: [0.5, 1] } },
     missoshiru: { main: 'tofu', lev: { shiitake: [0.5, 2] } }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'japao', family: 'Cozinha japonesa',
     meta: { cat: 'Japonês', tipo: 'Oyakodon, teriyaki, missoshiru', ativo: 20, pas: 15, main: ['Frango', 'Peixe', 'Tofu'], eq: 'Frigideira e panela' },
     menuDesc: 'Oyakodon, peixe teriyaki e missoshiru com tofu.',
@@ -175,5 +175,42 @@
       { id: 'teriyaki', label: 'Peixe teriyaki', short: 'Teriyaki', desc: 'Selado e laqueado no molho da hora.', r: TERIYAKI },
       { id: 'missoshiru', label: 'Missoshiru com tofu', short: 'Missoshiru', desc: 'Sopa de missô com tofu e shiitake.', r: MISSO }
     ]
-  }));
+  }, [
+ {
+  "id": "oyakodon",
+  "family": "Oyakodon",
+  "v": [
+   "oyakodon"
+  ],
+  "base": [
+   "Frango",
+   "Ovos",
+   "Cebola",
+   "Caldo de shoyu"
+  ]
+ },
+ {
+  "id": "teriyaki",
+  "family": "Peixe teriyaki",
+  "v": [
+   "teriyaki"
+  ],
+  "base": [
+   "Filé de peixe",
+   "Molho teriyaki (shoyu, açúcar, vinagre)"
+  ]
+ },
+ {
+  "id": "missoshiru",
+  "family": "Missoshiru com tofu",
+  "v": [
+   "missoshiru"
+  ],
+  "base": [
+   "Missô",
+   "Caldo",
+   "Tofu"
+  ]
+ }
+]);
 })();

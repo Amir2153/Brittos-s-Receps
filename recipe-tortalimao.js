@@ -30,9 +30,9 @@
       steps: c => {
         const g = c.g, bat = c.o.metodo === 'bat', s = [];
         s.push({ id: 'massa', title: 'Massa de biscoito', body: '<ul><li>Triture o biscoito (' + g('biscoito') + ') e misture com a margarina (' + g('margarina') + ') até virar farofa úmida.</li><li>Forre fundo e laterais da forma, apertando com o fundo de um copo.</li></ul>' });
-        s.push({ id: 'assa', title: 'Assar a massa', body: '<ul><li>Forno a 180 °C por <b>10 minutos</b>. Deixe esfriar.</li></ul>', timers: [{ id: 'assa', label: 'Massa no forno', secs: 600 }] });
+        s.push({ id: 'assa', title: 'Assar a massa', body: '<ul>' + FORNO([{ f: 'Pré-aquecer', T: 180, r: 'cb', min: '10 min' }, { f: 'Assar a massa', T: 180, r: 'b', min: '10 min' }], { grade: 'do meio' }) + '<li>Forno a 180 °C por <b>10 minutos</b>. Deixe esfriar.</li></ul>', timers: [{ id: 'assa', label: 'Massa no forno', secs: 600 }] });
         if (key) {
-          s.push({ id: 'recheio', title: 'Recheio assado (Key lime)', body: '<ul><li>Misture com fouet as gemas (' + g('gemas') + ') e o leite condensado (' + g('condensado') + '), depois o suco (' + g('suco') + ') e as raspas.</li><li>Na massa, forno a 160 °C por <b>15 minutos</b>: borda firme, centro ainda tremendo.</li></ul>', timers: [{ id: 'recheio', label: 'Recheio no forno', secs: 900 }] });
+          s.push({ id: 'recheio', title: 'Recheio assado (Key lime)', body: '<ul><li>Misture com fouet as gemas (' + g('gemas') + ') e o leite condensado (' + g('condensado') + '), depois o suco (' + g('suco') + ') e as raspas.</li><li>Na massa, forno a 160 °C por <b>15 minutos</b>: borda firme, centro ainda tremendo.</li>' + FORNO([{ f: 'Pré-aquecer', T: 160, r: 'cb', min: '10 min' }, { f: 'Assar o recheio', T: 160, r: 'b', min: '15 min' }], { grade: 'do meio', nota: 'Só a de baixo: o recheio firma sem dourar nem rachar por cima.' }) + '</ul>', timers: [{ id: 'recheio', label: 'Recheio no forno', secs: 900 }] });
           s.push({ id: 'gela', title: 'Gelar', body: '<ul><li>Esfrie e leve à geladeira por pelo menos <b>3 horas</b>. Raspas por cima.</li></ul>' });
           return s;
         }
@@ -48,7 +48,7 @@
           return s;
         }
         s.push({ id: 'suspiro', title: 'Suspiro', body: '<ul><li>' + (bat ? 'Batedeira, velocidade alta, <b>4 minutos</b>' : 'Fouet, tigela seca, <b>10 a 12 minutos</b>') + ': claras (' + g('claras') + ') em neve e açúcar (' + g('acucar') + ') aos poucos, até picos firmes e brilhantes.</li></ul>', timers: [{ id: 'suspiro', label: 'Suspiro', secs: bat ? 240 : 660 }] });
-        s.push({ id: 'doura', title: 'Cobrir e dourar', body: '<ul><li>Tire o aro, mantendo o fundo. Espalhe o suspiro e leve ao forno alto só até dourar, <b>5 a 10 minutos</b>, olhando sempre.</li><li>Raspas por cima. Guarde na geladeira.</li></ul>', timers: [{ id: 'doura', label: 'Dourar', secs: 300 }] });
+        s.push({ id: 'doura', title: 'Cobrir e dourar', body: '<ul><li>Tire o aro, mantendo o fundo. Espalhe o suspiro e leve ao forno alto só até dourar, <b>5 a 10 minutos</b>, olhando sempre.</li>' + FORNO([{ f: 'Pré-aquecer', T: 200, r: 'cb', min: '10 min' }, { f: 'Dourar o suspiro', T: 200, r: 'c', min: '5 a 10 min' }], { grade: 'do meio', nota: 'Só a de cima: doura o suspiro sem esquentar o creme.' }) + '<li>Raspas por cima. Guarde na geladeira.</li></ul>', timers: [{ id: 'doura', label: 'Dourar', secs: 300 }] });
         return s;
       },
       eatLabel: 'Torta consumida', of: 'torta', defaultEat: 100

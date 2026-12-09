@@ -58,7 +58,7 @@
     },
     eatLabel: 'Massa cozida consumida', of: 'massa cozida, sem molho', defaultEat: 200
   });
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'macarrao', family: 'Macarrão',
     meta: { cat: 'Italiano', tipo: 'Massas', ativo: 15, pas: 0, main: ['Macarrão'], eq: 'Panela e frigideira' },
     menuDesc: 'Alho e óleo com 4 forças de alho e massa fresca de ovos, na batedeira ou à mão.',
@@ -68,6 +68,30 @@
       { id: 'alhooleo', label: 'Macarrão alho e óleo', short: 'Alho e óleo', desc: 'Suave, médio, forte ou bem forte.', r: ALHO_OLEO },
       { id: 'fresca', label: 'Massa fresca de ovos', short: 'Massa fresca', desc: 'Batedeira ou à mão, descanso e corte.', r: FRESCA }
     ]
-  }));
+  }, [
+ {
+  "id": "macarrao",
+  "family": "Macarrão alho e óleo",
+  "v": [
+   "alhooleo"
+  ],
+  "base": [
+   "Macarrão",
+   "Alho",
+   "Azeite"
+  ]
+ },
+ {
+  "id": "massafresca",
+  "family": "Massa fresca de ovos",
+  "v": [
+   "fresca"
+  ],
+  "base": [
+   "Farinha (trigo ou sêmola)",
+   "Ovos"
+  ]
+ }
+]);
 
 })();

@@ -123,7 +123,7 @@
       const g = c.g, forno = c.o.preparo === 'forno';
       return [
         { id: 'massa', title: 'Massa', body: '<ul><li>Aveia (' + g('aveia') + ') com o ovo e a cebola ralada: descanse 5 minutos para hidratar.</li><li>Junte carne, alho, salsinha, parmesão e sal (' + g('sal') + '). Misture só até ligar: amassar demais deixa dura.</li><li>Bolinhas de 40 g com a mão molhada.</li></ul>' },
-        forno ? { id: 'forno', title: 'Dourar no forno', body: '<ul><li>Assadeira com papel-manteiga, forno a 220 °C por <b>15 minutos</b> (air fryer: 200 °C por 10). Não precisa virar.</li></ul>', timers: [{ id: 'forno', label: 'Forno', secs: 900 }] }
+        forno ? { id: 'forno', title: 'Dourar no forno', body: '<ul><li>Assadeira com papel-manteiga, forno a 220 °C por <b>15 minutos</b> (air fryer: 200 °C por 10). Não precisa virar.</li>' + FORNO([{ f: 'Pré-aquecer', T: 220, r: 'cb', min: '10 a 15 min' }, { f: 'Assar', T: 220, r: 'cb', min: '15 min' }], { grade: 'do meio' }) + '</ul>', timers: [{ id: 'forno', label: 'Forno', secs: 900 }] }
           : { id: 'frigideira', title: 'Dourar na frigideira', body: '<ul><li>Frigideira antiaderente com metade do azeite, em levas, girando até dourar por fora, <b>6 minutos</b>.</li></ul>', timers: [{ id: 'frig', label: 'Frigideira', secs: 360 }] },
         { id: 'molho', title: 'Molho', body: '<ul><li>Azeite (' + g('azeite') + (forno ? '' : ', o que sobrou') + '), passata (' + g('molho') + '), orégano e sal (' + g('salmolho') + '). Ferva.</li><li>Almôndegas no molho, tampe e cozinhe em fogo baixo <b>15 minutos</b>. Manjericão no fim.</li></ul>', timers: [{ id: 'molho', label: 'No molho', secs: 900 }] }
       ];
@@ -220,7 +220,7 @@
     minestrone: { main: 'feijao', free: ['frango', 'macarrao'], lev: { frango: [0.5, 2], macarrao: [0, 1.5], azeite: [0.3, 1] } },
     risoto: { main: 'arroz', free: ['frango', 'cogumelo'], lev: { frango: [0.5, 2], azeite: [0.3, 1], parmesao: [0.5, 1] } }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'italia', family: 'Cozinha italiana',
     meta: { cat: 'Italiano', tipo: 'Cacciatora, almôndegas, minestrone, risoto', ativo: 30, pas: 30, main: ['Frango', 'Carne moída', 'Feijão branco', 'Arroz'], eq: 'Panela e forno' },
     menuDesc: 'Frango à cacciatora, almôndegas ao sugo, minestrone com feijão branco e risoto de cogumelos com frango.',
@@ -232,5 +232,58 @@
       { id: 'minestrone', label: 'Minestrone com feijão branco', short: 'Minestrone', desc: 'Sopa grossa, com frango se quiser.', r: MINESTRONE },
       { id: 'risoto', label: 'Risoto de cogumelos com frango', short: 'Risoto', desc: 'Sem manteiga e sem caldo em cubo.', r: RISOTO }
     ]
-  }));
+  }, [
+ {
+  "id": "cacciatora",
+  "family": "Frango à cacciatora",
+  "v": [
+   "cacciatora"
+  ],
+  "base": [
+   "Frango",
+   "Tomate",
+   "Pimentão, cebola e cogumelo",
+   "Vinagre de vinho e ervas"
+  ]
+ },
+ {
+  "id": "almondegas",
+  "family": "Almôndegas ao sugo",
+  "v": [
+   "almondegas"
+  ],
+  "base": [
+   "Carne moída",
+   "Ovo e aveia (liga)",
+   "Cebola, alho e salsinha",
+   "Molho de tomate"
+  ]
+ },
+ {
+  "id": "minestrone",
+  "family": "Minestrone com feijão branco",
+  "v": [
+   "minestrone"
+  ],
+  "base": [
+   "Feijão branco",
+   "Legumes (cenoura, salsão, abobrinha, repolho)",
+   "Tomate",
+   "Cebola e alho"
+  ]
+ },
+ {
+  "id": "risoto",
+  "family": "Risoto de cogumelos com frango",
+  "v": [
+   "risoto"
+  ],
+  "base": [
+   "Arroz para risoto",
+   "Cogumelos",
+   "Cebola",
+   "Parmesão"
+  ]
+ }
+]);
 })();

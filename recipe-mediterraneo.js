@@ -85,7 +85,7 @@
         { id: 'tzatziki', title: 'Tzatziki', body: '<ul><li>Pepino (' + g('pepino') + ') ralado com uma pitada do sal, 10 minutos, e esprema forte no pano.</li><li>Iogurte drenado (' + g('iogurte') + '), alho ralado, endro ou hortelã, o pepino e o sal. Geladeira.</li></ul>' },
         { id: 'espeta', title: 'Espetar', body: '<ul><li>4 ou 5 cubos por espeto (lidi satay de bambu, molhados 20 minutos antes).</li></ul>' },
         p === 'airfryer' ? { id: 'grelha', title: 'Air fryer', body: '<ul><li>200 °C por <b>12 minutos</b>, virando na metade.</li></ul>', timers: [{ id: 'g', label: 'Air fryer', secs: 720 }] }
-          : p === 'forno' ? { id: 'grelha', title: 'Forno', body: '<ul><li>Grade sobre assadeira, 230 °C por <b>15 minutos</b> e 2 de grill.</li></ul>', timers: [{ id: 'g', label: 'Forno', secs: 900 }] }
+          : p === 'forno' ? { id: 'grelha', title: 'Forno', body: '<ul><li>Grade sobre assadeira, 230 °C por <b>15 minutos</b> e 2 de grill.</li>' + FORNO([{ f: 'Pré-aquecer', T: 230, r: 'cb', min: '15 min' }, { f: 'Assar', T: 230, r: 'cb', min: '15 min' }, { f: 'Grill', T: 230, r: 'c', min: '2 min' }], { grade: 'do meio para cima' }) + '</ul>', timers: [{ id: 'g', label: 'Forno', secs: 900 }] }
           : { id: 'grelha', title: 'Grelha', body: '<ul><li>Bem quente, <b>3 minutos</b> por lado, 4 lados.</li></ul>', timers: [{ id: 'g', label: 'Grelha', secs: 720 }] },
         { id: 'serve', title: 'Servir', body: '<ul><li>Com tzatziki, tomate e cebola roxa' + (c.q.pao ? ', no pão aquecido' : '') + '.</li></ul>' }
       ];
@@ -123,7 +123,7 @@
       s.push({ id: 'batata', title: 'Batata e ovos', body: '<ul><li>Batata (' + g('batata') + ') com casca, água fervente, <b>20 minutos</b>. Descasque e corte em rodelas de 1 cm.</li><li>Ovos (' + g('ovos') + ') por 10 minutos.</li></ul>', timers: [{ id: 'batata', label: 'Batata', secs: 1200 }] });
       s.push({ id: 'escalda', title: 'Escaldar o peixe', body: '<ul><li>Leite (' + g('leite') + ') fervendo, desligue e ponha ' + (q.bacalhau && q.fresco ? 'o bacalhau e o peixe fresco' : q.bacalhau ? 'o bacalhau' : 'o peixe') + ' por <b>10 minutos</b>, tampado.' + (q.sal ? ' Sal (' + g('sal') + ') no peixe fresco.' : '') + '</li><li>Lasque sem pele e sem espinhas.</li></ul>', timers: [{ id: 'escalda', label: 'Escaldar', secs: 600 }] });
       s.push({ id: 'cebola', title: 'Cebola', body: '<ul><li>Azeite (' + g('azeite') + '), cebola e alho em fogo baixo até ficar macia e dourada, <b>10 minutos</b>.</li></ul>', timers: [{ id: 'cebola', label: 'Cebola', secs: 600 }] });
-      s.push({ id: 'forno', title: 'Forno', body: '<ul><li>No refratário: batata, peixe, cebola com o azeite, pimenta. Misture de leve.</li><li>200 °C por <b>15 minutos</b>. Ovo em rodelas, azeitonas e salsinha por cima.</li></ul>', timers: [{ id: 'forno', label: 'Forno', secs: 900 }] });
+      s.push({ id: 'forno', title: 'Forno', body: '<ul><li>No refratário: batata, peixe, cebola com o azeite, pimenta. Misture de leve.</li>' + FORNO([{ f: 'Pré-aquecer', T: 200, r: 'cb', min: '10 min' }, { f: 'Assar', T: 200, r: 'cb', min: '15 min' }], { grade: 'do meio' }) + '<li>200 °C por <b>15 minutos</b>. Ovo em rodelas, azeitonas e salsinha por cima.</li></ul>', timers: [{ id: 'forno', label: 'Forno', secs: 900 }] });
       return s;
     },
     eatLabel: 'Bacalhau consumido', of: 'prato pronto', defaultEat: 330,
@@ -136,7 +136,7 @@
     souvlaki: { main: 'frango', free: ['pao', 'iogurte', 'pepino', 'tomate'], own: { alhotz: ['iogurte'], hortela: ['iogurte'], saltz: ['iogurte'] }, lev: { iogurte: [0.5, 2], azeite: [0.3, 1], pao: [0, 1.5] } },
     gomesdesa: { main: ['bacalhau', 'fresco'], free: ['batata'], lev: { batata: [0.5, 1.6], azeite: [0.3, 1], ovos: [0.5, 2] } }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'mediterraneo', family: 'Cozinha grega e portuguesa',
     meta: { cat: 'Mediterrâneo', tipo: 'Souvlaki, bacalhau à Gomes de Sá', ativo: 30, pas: 30, main: ['Frango', 'Bacalhau'], eq: 'Forno e grelha' },
     menuDesc: 'Souvlaki de frango com tzatziki e bacalhau à Gomes de Sá leve.',
@@ -146,5 +146,32 @@
       { id: 'souvlaki', label: 'Souvlaki de frango com tzatziki', short: 'Souvlaki', desc: 'Espetinhos grelhados e iogurte com pepino.', r: SOUVLAKI },
       { id: 'gomesdesa', label: 'Bacalhau à Gomes de Sá leve', short: 'Gomes de Sá', desc: 'Metade bacalhau, metade peixe fresco.', r: BACALHAU }
     ]
-  }));
+  }, [
+ {
+  "id": "souvlaki",
+  "family": "Souvlaki de frango com tzatziki",
+  "v": [
+   "souvlaki"
+  ],
+  "base": [
+   "Frango em cubos",
+   "Limão, azeite, alho e orégano",
+   "Tzatziki"
+  ]
+ },
+ {
+  "id": "gomesdesa",
+  "family": "Bacalhau à Gomes de Sá",
+  "v": [
+   "gomesdesa"
+  ],
+  "base": [
+   "Bacalhau (ou peixe branco)",
+   "Batata",
+   "Cebola",
+   "Azeite",
+   "Ovos cozidos e azeitonas"
+  ]
+ }
+]);
 })();

@@ -86,7 +86,7 @@
       return [
         { id: 'marina', title: 'Marinar', body: '<ul><li>Iogurte (' + g('iogurte') + '), limão, alho amassado, as especiarias, sal (' + g('sal') + ') e metade do azeite. Frango (' + g('frango') + ') bem envolvido.</li><li><b>2 horas</b> na geladeira (até a noite seguinte).</li></ul>', timers: [{ id: 'marina', label: 'Marinada', secs: 7200 }] },
         af ? { id: 'asa', title: 'Air fryer', body: '<ul><li>200 °C por <b>14 minutos</b>, virando na metade, com a cebola. Em levas, sem amontoar.</li></ul>', timers: [{ id: 'asa', label: 'Air fryer', secs: 840 }] }
-          : { id: 'asa', title: 'Forno', body: '<ul><li>Assadeira com a cebola embaixo e o frango por cima, regado com o resto do azeite. 230 °C por <b>20 minutos</b>; 3 minutos no grill para tostar as bordas.</li></ul>', timers: [{ id: 'asa', label: 'Forno', secs: 1200 }] },
+          : { id: 'asa', title: 'Forno', body: '<ul><li>Assadeira com a cebola embaixo e o frango por cima, regado com o resto do azeite. 230 °C por <b>20 minutos</b>; 3 minutos no grill para tostar as bordas.</li>' + FORNO([{ f: 'Pré-aquecer', T: 230, r: 'cb', min: '15 min' }, { f: 'Assar', T: 230, r: 'cb', min: '20 min' }, { f: 'Tostar as bordas (grill)', T: 230, r: 'c', min: '3 min' }], { grade: 'do meio' }) + '</ul>', timers: [{ id: 'asa', label: 'Forno', secs: 1200 }] },
         { id: 'molho', title: 'Molho de tahine', body: '<ul><li>Tahine (' + g('tahine') + ') com o iogurte do molho, 1 colher de limão e água até ficar cremoso.</li></ul>' },
         { id: 'fatia', title: 'Fatiar e servir', body: '<ul><li>Descanse 5 minutos e fatie fino. Sirva com pepino, tomate e o molho' + (c.q.pao ? ', no pão' : '') + '.</li></ul>' }
       ];
@@ -127,7 +127,7 @@
         { id: 'massa', title: 'Massa', body: '<ul><li>Rale a cebola e esprema no pano: água fora, senão a kafta cai do espeto.</li><li>Pique salsinha e hortelã bem fino. Misture tudo com a carne e o sal (' + g('sal') + ') e sove <b>2 minutos</b>, até grudar.</li><li>Geladeira por <b>30 minutos</b>: firma.</li></ul>', timers: [{ id: 'gela', label: 'Geladeira', secs: 1800 }] },
         { id: 'molda', title: 'Moldar', body: '<ul><li>Bolas de 80 g, apertadas em volta do espeto em charuto de 12 cm, com a mão molhada. Pincele o azeite (' + g('azeite') + ').</li></ul>' },
         p === 'airfryer' ? { id: 'grelha', title: 'Air fryer', body: '<ul><li>200 °C por <b>10 minutos</b>, virando na metade.</li></ul>', timers: [{ id: 'g', label: 'Air fryer', secs: 600 }] }
-          : p === 'forno' ? { id: 'grelha', title: 'Forno', body: '<ul><li>Grade sobre assadeira, 240 °C por <b>12 minutos</b> e 2 minutos de grill.</li></ul>', timers: [{ id: 'g', label: 'Forno', secs: 720 }] }
+          : p === 'forno' ? { id: 'grelha', title: 'Forno', body: '<ul><li>Grade sobre assadeira, 240 °C por <b>12 minutos</b> e 2 minutos de grill.</li>' + FORNO([{ f: 'Pré-aquecer', T: 240, r: 'cb', min: '15 min' }, { f: 'Assar', T: 240, r: 'cb', min: '12 min' }, { f: 'Grill', T: 240, r: 'c', min: '2 min' }], { grade: 'do meio para cima' }) + '</ul>', timers: [{ id: 'g', label: 'Forno', secs: 720 }] }
           : { id: 'grelha', title: 'Grelha', body: '<ul><li>Bem quente, <b>3 minutos</b> de cada um dos 4 lados.</li></ul>', timers: [{ id: 'g', label: 'Grelha', secs: 720 }] },
         { id: 'serve', title: 'Servir', body: '<ul><li>Com iogurte (' + g('iogurte') + '), homus, tabule ou arroz.</li></ul>' }
       ];
@@ -212,7 +212,7 @@
     homus: { main: 'grao', lev: { tahine: [0.5, 1.2], azeite: [0, 1] } },
     tabule: { main: 'triguilho', free: ['grao', 'graoc'], lev: { grao: [0.5, 2], graoc: [0.5, 2], azeite: [0.3, 1] } }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'orientemedio', family: 'Cozinha do Oriente Médio',
     meta: { cat: 'Oriente Médio', tipo: 'Shawarma, kafta, homus, tabule', ativo: 25, pas: 40, main: ['Frango', 'Carne moída', 'Grão-de-bico'], eq: 'Forno e processador' },
     menuDesc: 'Shawarma de frango, kafta de carne, homus caseiro e tabule com grão-de-bico.',
@@ -224,5 +224,57 @@
       { id: 'homus', label: 'Homus caseiro', short: 'Homus', desc: 'Liso, batido quente com tahine.', r: HOMUS },
       { id: 'tabule', label: 'Tabule com grão-de-bico', short: 'Tabule', desc: 'Salada fria de ervas e triguilho.', r: TABULE }
     ]
-  }));
+  }, [
+ {
+  "id": "shawarma",
+  "family": "Shawarma de frango",
+  "v": [
+   "shawarma"
+  ],
+  "base": [
+   "Frango",
+   "Marinada de iogurte, limão e especiarias",
+   "Molho de tahine"
+  ]
+ },
+ {
+  "id": "kafta",
+  "family": "Kafta de carne",
+  "v": [
+   "kafta"
+  ],
+  "base": [
+   "Carne moída",
+   "Cebola",
+   "Salsinha e hortelã",
+   "Cominho e canela"
+  ]
+ },
+ {
+  "id": "homus",
+  "family": "Homus",
+  "v": [
+   "homus"
+  ],
+  "base": [
+   "Grão-de-bico",
+   "Tahine",
+   "Limão",
+   "Alho"
+  ]
+ },
+ {
+  "id": "tabule",
+  "family": "Tabule com grão-de-bico",
+  "v": [
+   "tabule"
+  ],
+  "base": [
+   "Triguilho",
+   "Salsinha e hortelã",
+   "Tomate",
+   "Limão e azeite"
+  ]
+ }
+]);
 })();

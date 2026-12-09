@@ -596,7 +596,7 @@
 /* ===== FIM DA RECEITA: friedrice ===== */
 
   });
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'arroz', family: 'Arroz',
     meta: { cat: 'Acompanhamentos', tipo: 'Arroz', ativo: 15, pas: 25, main: ['Arroz'], eq: 'Panela ou wok' },
     menuDesc: 'Arroz branco brasileiro com alho e fried rice: uma receita, dois jeitos.',
@@ -606,6 +606,35 @@
       { id: 'branco', label: 'Arroz branco com alho', short: 'Branco com alho', desc: 'Lavado, refogado no alho e abafado.', r: AR_BRANCO },
       { id: 'fried', label: 'Fried rice', short: 'Fried rice', desc: 'Arroz frio salteado na wok.', r: AR_FRIED }
     ]
-  }));
+  }, [
+ {
+  "id": "arroz",
+  "family": "Arroz branco com alho",
+  "v": [
+   "branco"
+  ],
+  "base": [
+   "Arroz",
+   "Alho",
+   "Óleo",
+   "Sal",
+   "Água"
+  ]
+ },
+ {
+  "id": "friedrice",
+  "family": "Fried rice (arroz frito)",
+  "v": [
+   "fried"
+  ],
+  "base": [
+   "Arroz cozido e frio",
+   "Ovo",
+   "Alho",
+   "Cebolinha",
+   "Molho de soja"
+  ]
+ }
+]);
 
 })();

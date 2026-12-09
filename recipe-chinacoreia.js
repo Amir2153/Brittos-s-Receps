@@ -142,7 +142,7 @@
     brocolis: { main: 'carne', free: ['brocolis'], lev: { brocolis: [0.5, 2], oleo: [0.3, 1], acucar: [0.5, 1] } },
     bibimbap: { main: 'carne', free: ['arroz', 'ovos'], lev: { arroz: [0.5, 1.5], ovos: [0.5, 2], oleo: [0.3, 1] } }
   };
-  RECIPES.push(familyOf({
+  splitFamily({
     id: 'chinacoreia', family: 'Cozinha chinesa e coreana',
     meta: { cat: 'Chinês e coreano', tipo: 'Carne com brócolis, bibimbap', ativo: 40, pas: 20, main: ['Carne', 'Arroz', 'Legumes'], eq: 'Wok' },
     menuDesc: 'Carne com brócolis no wok e bibimbap.',
@@ -152,5 +152,33 @@
       { id: 'brocolis', label: 'Carne com brócolis', short: 'Carne com brócolis', desc: 'Velveting e wok bem quente.', r: BROCOLIS },
       { id: 'bibimbap', label: 'Bibimbap', short: 'Bibimbap', desc: 'Arroz, carne bulgogi, namul e ovo.', r: BIBIMBAP }
     ]
-  }));
+  }, [
+ {
+  "id": "carnebrocolis",
+  "family": "Carne com brócolis",
+  "v": [
+   "brocolis"
+  ],
+  "base": [
+   "Carne em tiras",
+   "Brócolis",
+   "Shoyu",
+   "Alho e gengibre"
+  ]
+ },
+ {
+  "id": "bibimbap",
+  "family": "Bibimbap",
+  "v": [
+   "bibimbap"
+  ],
+  "base": [
+   "Arroz",
+   "Carne bulgogi",
+   "Legumes salteados",
+   "Ovo",
+   "Gochujang"
+  ]
+ }
+]);
 })();

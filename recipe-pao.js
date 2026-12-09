@@ -11,6 +11,9 @@
     na: 2, ca: 34, mg: 137, mn: 4.1, p: 357, k: 363, cu: 0.4, zn: 2.6, b1: 0.5, b3: 4.9 };
   const YEAST_N = { kcal: 325, carb: 41.22, prot: 40.44, fat: 7.61, b1: 0.17 / 7 * 100, b3: 2.78 / 7 * 100, fol: 163.8 / 7 * 100 };
   const SALT_N = { na: 39340 };
+  /* soro ácido do iogurte (acid whey, USDA 01113), por 100 g */
+  const WHEY_N = { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 };
+  const WHEY_W = 0.93;
   const SUGAR_N = { kcal: 387, carb: 99.98, sugar: 99.8, addsugar: 99.8, ca: 1, k: 2 };
   const OIL_N = { kcal: 884, fat: 100, sat: 15.65, mono: 22.78, poly: 57.74 };
   const MILK_N = { kcal: 61, carb: 4.8, sugar: 5.05, prot: 3.15, fat: 3.25, sat: 1.87, mono: 0.81, poly: 0.2, chol: 10, na: 43, ca: 113, mg: 10, p: 84, k: 132, zn: 0.37, cu: 0.01, b1: 0.05, b3: 0.09, fol: 5 };
@@ -48,6 +51,7 @@
     branca: { name: 'Farinha de trigo branca (maida)', sub: 'sem fermento', moist: 13, cup: 120 },
     integral: { name: 'Farinha de trigo integral (atta)', sub: 'fina, de moagem em pedra ou de rolo', moist: 11, n: WHOLE_N, cup: 120 },
     agua: { name: 'Água (pani)', sub: '90% no início, 10% de reserva (1 g = 1 ml)', moist: 100 },
+    soro: { name: 'Soro do iogurte', sub: 'toque no número e digite quantos ml você tem (1 ml ≈ 1 g); a água completa o resto', moist: 93, n: WHEY_N },
     leite: { name: 'Leite integral (doodh)', sub: 'na temperatura indicada no quadro do clima', moist: 88, n: MILK_N },
     ovo: { name: 'Ovo inteiro batido (anda)', sub: 'na massa; 1 ovo médio sem casca pesa cerca de 50 g', moist: 76, n: EGG_N, each: 50 },
     acucar: { name: 'Açúcar (cheeni)', moist: 0, n: SUGAR_N, tbsp: 12 },
@@ -68,6 +72,8 @@
     const pct = Object.assign({}, v.pct);
     if (integ) pct.agua = 65 + 15 * f;
     if (vid === 'passas' && o.canela === 'sem') delete pct.canela;
+    const useSoro = o.liq === 'soro' && vid !== 'hamburguer' && pct.agua > 0;
+    if (useSoro) { pct.soro = pct.agua / WHEY_W; pct.agua = 0; }
     const mao = o.metodo === 'mao';
 
     /* clima */
@@ -101,6 +107,14 @@
     const seeds0 = sel.map(s => ({ s, g: flour0 * sp / sel.length }));
     const q = {};
     Object.keys(base).forEach(k => { q[k] = ovq(st, k, base[k]); });
+    /* soro: o Julio digita quantos ml tem; a água completa a hidratação da receita */
+    let needW = 0, soroSh = 0, soroMax = 0;
+    if (useSoro) {
+      needW = base.soro * WHEY_W; soroMax = base.soro;
+      const comp = Math.max(0, needW - q.soro * WHEY_W);
+      base.agua = comp; q.agua = ovq(st, 'agua', comp);
+      soroSh = Math.min(1, q.soro * WHEY_W / Math.max(1, needW));
+    }
     const seeds = seeds0.map(x => { const g = ovq(st, 's_' + x.s.id, x.g); return { s: x.s, g, g0: x.g, soak: g * x.s.soak }; });
     const soakW = seeds.reduce((a, x) => a + x.soak, 0), seedTotal = seeds.reduce((a, x) => a + x.g, 0);
     const flour = (q.branca || 0) + (q.integral || 0);
@@ -129,8 +143,9 @@
     /* tempos */
     const clampF = x => Math.max(0.35, Math.min(3, x));
     const ff1 = clampF(fermFactor(T1, 26, 8) / ym * (o.prep === 'freeze' ? 1.5 : 1)), ff2 = clampF(fermFactor(T2, 26, 8) / Math.min(ym, 1.25));
-    const t1 = cold ? null : r5(v.f1 * ff1 * (integ && f >= 0.5 ? 1.15 : 1));
-    const t2 = r5(v.f2 * ff2 * (o.prep === 'freeze' ? 2.5 : 1));
+    const sk = 1 + 0.15 * soroSh; /* soro ácido deixa a fermentação um pouco mais lenta */
+    const t1 = cold ? null : r5(v.f1 * ff1 * sk * (integ && f >= 0.5 ? 1.15 : 1));
+    const t2 = r5(v.f2 * ff2 * sk * (o.prep === 'freeze' ? 2.5 : 1));
     const wt = waterTemp(v.ddt, env.room, env.room, friction);
 
     /* forno */
@@ -144,13 +159,14 @@
       if (integ && (f >= 0.5 || sp >= 0.15)) fin = [fin[0] + 5, fin[1] + 5];
       oven = { T: vid === 'passas' ? 220 : 250, steam: st0, finish: fin };
     }
+    if (soroSh >= 0.5) oven = Object.assign({}, oven, { T: oven.T - 10 }); /* a lactose do soro doura a casca mais rápido */
     const auto1 = integ ? (f >= 0.8 ? 30 : f >= 0.5 ? 20 : 10) : 10;
     const soakMin = seeds.some(x => x.s.id === 'linha' || x.s.id === 'aveia') ? 30 : 20;
     const kmid = (knead[0] + knead[1]) / 2;
     const plan = 2 + auto1 + kmid + (t1 || 0) + 10 + t2 + 10 + (oven.steam ? oven.steam[1] : 0) + oven.finish[1] + 30 + (lots - 1) * (2 + kmid);
     return { vid, v, o, f, sp, sel, seeds, seedTotal, soakW, q, base, flour, yeastDry, total, eff, lots, tier, perFlour, pieces, pieceW, knead, mao, friction,
       env, places, auto, place, cold, warmPlace, T1, T2, ym, ymWhy, t1, t2, wt, oven, auto1, soakMin, plan, integ,
-      eve: o.prep === 'eve', freeze: o.prep === 'freeze', fresh: o.yeast === 'fresh', word: v.word };
+      useSoro, soroSh, soroMax, needW, eve: o.prep === 'eve', freeze: o.prep === 'freeze', fresh: o.yeast === 'fresh', word: v.word };
   }
 
   function hh(c, id, x) {
@@ -165,14 +181,16 @@
 
   function rows(c) {
     const L = c.lots, out = [];
-    const order = ['branca', 'integral', 'agua', 'leite', 'ovo', 'acucar', 'oleo', 'ferm', 'sal', 'passas', 'canela'];
+    const order = ['branca', 'integral', 'soro', 'agua', 'leite', 'ovo', 'acucar', 'oleo', 'ferm', 'sal', 'passas', 'canela'];
     order.forEach(id => {
       if (c.base[id] == null || (c.base[id] < 0.05 && !(id === 'branca' || id === 'integral'))) return;
       if ((id === 'branca' || id === 'integral') && c.base[id] < 0.5) return;
+      if (id === 'agua' && c.useSoro && c.q.agua < 0.5) return;
       const I = ING[id], num = c.q[id];
       let name = I.name, sub = I.sub || '';
       if (id === 'ferm') { name = c.fresh ? 'Fermento biológico fresco' : I.name; sub = (c.fresh ? 'três vezes a quantidade do seco. ' : '') + (c.ym !== 1 ? 'Já ajustado: ' + (c.freeze ? 'massa congelada (+50%)' : '') + (c.freeze && c.ymWhy ? ' e ' : '') + (c.ymWhy || (c.cold ? 'fermentação lenta na geladeira' : '')) : ''); }
-      if (id === 'agua' && c.eve) sub = '90% no pote, 10% em um copo de reserva (1 g = 1 ml)';
+      if (id === 'agua' && c.useSoro) sub = 'completa o soro: ' + gfmt(c.needW) + ' g de água no total da receita';
+      else if (id === 'agua' && c.eve) sub = '90% no pote, 10% em um copo de reserva (1 g = 1 ml)';
       out.push({ id, name, sub: sub.trim(), orig: c.base[id], num, u: 'g', vs: gfmt(num) + ' g', ps: gfmt(num / L) + ' g', v: num, p: num / L, h: hh(c, id, num / L) });
     });
     c.seeds.forEach(x => {
@@ -220,7 +238,8 @@
     else if (room < lo) out.push({ cls: 'good', pill: 'Fresca', title: 'Sala a ' + gfmt(room) + ' °C', desc: 'Um pouco abaixo do ideal: a massa demora mais, e ganha sabor. Os tempos abaixo já estão alongados.' });
     else out.push({ cls: 'good', pill: 'Ideal', title: 'Sala a ' + gfmt(room) + ' °C', desc: 'Faixa ideal para a massa (24 a 27 °C).' });
 
-    const wt = c.wt, lt = c.vid === 'hamburguer', liq = lt ? 'Leite' : 'Água', a = (m, f) => lt ? m : f;
+    const so = c.useSoro && c.q.soro > 0.5, soOnly = so && !(c.q.agua > 0.5);
+    const wt = c.wt, lt = c.vid === 'hamburguer' || soOnly, liq = c.vid === 'hamburguer' ? 'Leite' : soOnly ? 'Soro' : so ? 'Soro e água' : 'Água', a = (m, f) => lt ? m : f;
     let wtxt;
     if (wt <= 3) wtxt = liq + ' <b>' + a('gelado', 'gelada') + ' com gelo (0 a 3 °C)</b>. A conta pede ' + gfmt(wt) + ' °C: mesmo assim a massa pode passar de ' + c.v.ddt + ' °C, então deixe a farinha 30 minutos na geladeira antes' + (c.mao ? '' : ' e sove na velocidade mais baixa') + '.';
     else if (wt <= 12) wtxt = liq + ' <b>' + a('gelado', 'gelada') + ' da geladeira, a cerca de ' + nf0.format(wt) + ' °C</b>.';
@@ -242,7 +261,7 @@
   function steps(c) {
     const L = c.lots, kn = c.knead, p = x => x / L, q = c.q, vid = c.vid;
     const lotNote = L > 1 ? '<p class="lotnote">Montagem e sova: repita para cada um dos ' + L + ' lotes, com os valores por lote.</p>' : '';
-    const liq = q.leite != null ? 'leite' : 'água', liqG = q.leite != null ? q.leite : q.agua;
+    const liq = q.leite != null ? 'leite' : (c.useSoro && q.soro > 0.5 ? (q.agua > 0.5 ? 'soro e água' : 'soro') : 'água'), liqG = q.leite != null ? q.leite : (q.agua || 0) + (c.useSoro ? q.soro || 0 : 0);
     const w90 = p(liqG) * 0.9, w10 = p(liqG) * 0.1;
     const s = [];
     const tool = c.mao ? '<li>Tigela grande e raspador de massa. Bancada limpa e seca.</li>' : '<li>Encaixe o <b>gancho de massa</b> (espiral ou em C). Não use a pá chata nem o batedor de claras.</li>';
@@ -302,7 +321,7 @@
 
     const P2 = PLACES[c.warmPlace];
     s.push({ id: 'f2', title: '2ª fermentação e forno', body: '<ul><li>Cubra e deixe ' + P2.label.toLowerCase() + ' (' + gfmt(c.T2) + ' °C) por cerca de <b>' + hmin(c.t2) + '</b>. Ponto: cresceu uns 70% e a marca do dedo volta devagar.</li>' +
-      '<li>Ligue o forno ' + (c.t2 > 30 ? 'nos últimos 30 minutos' : 'agora') + ': <b>' + c.oven.T + ' °C</b>' + (c.oven.steam ? ', só a resistência de baixo' : ', com as duas resistências') + '.</li>' +
+      '<li>Ligue o forno ' + (c.t2 > 30 ? 'nos últimos 30 minutos' : 'agora') + ' para pré-aquecer: <b>' + c.oven.T + ' °C</b>, resistências de <b>cima e de baixo</b>' + (c.oven.steam ? ', com a assadeira do vapor já dentro, no fundo' : '') + '. Cada fase do forno está no passo “Assar”.</li>' +
       (c.place === 'forno' || c.warmPlace === 'forno' ? '<li>Tire a massa do forno antes de ligá-lo.</li>' : '') + '</ul>', timers: [{ id: 'f2', label: '2ª fermentação', secs: c.t2 * 60 }] });
 
     if (vid === 'hamburguer') s.push({ id: 'pinc', title: 'Pincelar e cobrir', body: '<ul><li>Pincele de leve com o ovo batido (<b>' + gfmt(q.pincel) + ' g</b>; sobra um pouco).</li><li>Espalhe o gergelim (<b>' + gfmt(q.gergelim) + ' g</b>, cerca de ' + gfmt(q.gergelim / c.pieces) + ' g por pão).</li></ul>' });
@@ -310,7 +329,10 @@
       (vid === 'frances' ? '<li>Um corte raso no comprimento de cada pãozinho, com lâmina inclinada a 30°.</li>' : vid === 'baguete' ? '<li>3 a 5 cortes diagonais e sobrepostos, com lâmina inclinada a 30°, uns 0,5 cm de fundo.</li>' : '<li>Um corte contínuo de ponta a ponta, uns 0,5 cm de fundo.</li>') +
       '<li>Leve ao forno, borrife água dentro e feche rápido.</li></ul>' });
     const ov = c.oven;
-    s.push({ id: 'asse', title: 'Assar', body: '<ul>' + (ov.steam ? '<li>Com vapor: <b>' + ov.steam[0] + ' a ' + ov.steam[1] + ' minutos</b>. Depois tire os panos.</li><li>Sem vapor: mais <b>' + ov.finish[0] + ' a ' + ov.finish[1] + ' minutos</b>, até dourar bem.</li>'
+    const gr = c.v.shape === 'loaf' ? 'de baixo' : 'do meio';
+    const fz = ov.steam ? [{ f: 'Pré-aquecer', T: ov.T, r: 'cb', min: '30 min' }, { f: 'Com vapor (o pão cresce)', T: ov.T, r: 'b', min: ov.steam[0] + ' a ' + ov.steam[1] + ' min' }, { f: 'Sem vapor (dourar a casca)', T: ov.T, r: 'cb', min: ov.finish[0] + ' a ' + ov.finish[1] + ' min' }]
+      : [{ f: 'Pré-aquecer', T: ov.T, r: 'cb', min: '20 min' }, { f: 'Assar', T: ov.T, r: 'b', min: Math.max(5, ov.finish[0] - 5) + ' a ' + Math.max(6, ov.finish[1] - 5) + ' min' }, { f: 'Dourar o topo', T: ov.T, r: 'cb', min: 'os últimos 5 min' }];
+    s.push({ id: 'asse', title: 'Assar', body: '<ul>' + FORNO(fz, { grade: gr, nota: 'Se o topo dourar antes da hora, volte para só a de baixo ou cubra com papel-alumínio.' }) + (ov.steam ? '<li>Com vapor: <b>' + ov.steam[0] + ' a ' + ov.steam[1] + ' minutos</b>. Depois tire os panos.</li><li>Sem vapor: mais <b>' + ov.finish[0] + ' a ' + ov.finish[1] + ' minutos</b>, até dourar bem.</li>'
       : '<li><b>' + ov.T + ' °C</b> por <b>' + ov.finish[0] + ' a ' + ov.finish[1] + ' minutos</b>, até dourar. Sem vapor.</li>') +
       '<li>Pronto quando soa oco ao bater por baixo' + (c.v.shape === 'loaf' ? ' (ou 95 °C no centro)' : '') + '.</li>' +
       (vid === 'passas' ? '<li>Com açúcar e passas a casca escurece antes: se dourar cedo, cubra com papel-alumínio.</li>' : '') + '</ul>',
@@ -350,6 +372,7 @@
       optMetodo('bat'),
       { id: 'yeast', label: 'Fermento', choices: [{ id: 'dry', label: 'Seco instantâneo' }, { id: 'fresh', label: 'Fresco' }], def: 'dry' },
       { id: 'prep', label: 'Preparo', choices: [{ id: 'same', label: 'Mesmo dia' }, { id: 'eve', label: 'Véspera' }, { id: 'freeze', label: 'Congelar' }], def: 'same' },
+      { id: 'liq', v: ['basico', 'frances', 'baguete', 'passas', 'integral'], label: 'Líquido da massa', choices: [{ id: 'agua', label: 'Água' }, { id: 'soro', label: 'Soro do iogurte + água' }], def: 'agua' },
       { id: 'clima', label: 'Ajustar fermento ao clima', choices: [{ id: 'on', label: 'Sim' }, { id: 'off', label: 'Não' }], def: 'on' },
       { id: 'whole', v: ['integral'], label: 'Farinha integral', choices: pctChoices([0, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100], '% integral'), def: '50' },
       { id: 'seeds', v: ['integral'], label: 'Sementes (sobre a farinha)', choices: pctChoices([0, 5, 10, 15, 20, 25, 30], '%'), def: '10' },
@@ -368,6 +391,11 @@
         { k: 'Rende', v: c.pieces + ' ' + (c.pieces === 1 ? c.v.tw[0] : c.v.tw[1]), s: (c.vid === 'hamburguer' ? 'de hambúrguer, ' : '') + 'cerca de ' + nf0.format(c.pieceW) + ' g de massa cada' }
       ];
       c.verdicts = verdicts(c);
+      if (c.useSoro) {
+        const sg = c.q.soro || 0;
+        if (sg > c.soroMax * 1.02) c.verdicts.push({ cls: 'warn', pill: 'Soro demais', title: 'A receita só leva ' + gfmt(c.soroMax) + ' ml de soro', desc: 'Com ' + gfmt(sg) + ' ml a massa fica mole demais. Use ' + gfmt(c.soroMax) + ' ml (sem água) e guarde o resto do soro na geladeira por até 5 dias.' });
+        else c.verdicts.push({ cls: 'good', pill: 'Soro', title: gfmt(sg) + ' ml de soro + ' + gfmt(c.q.agua || 0) + ' ml de água', desc: 'O cartão completa com água o que falta para a hidratação da receita (o soro tem uns 93% de água). Digite no número do soro quanto você tem.' + (c.soroSh > 0.25 ? ' Com soro a fermentação fica uns ' + nf0.format(15 * c.soroSh) + '% mais lenta (já está nos tempos)' + (c.soroSh >= 0.5 ? ' e o forno desce 10 °C, porque a lactose doura a casca mais rápido' : '') + '. O pão sai mais macio e com um leve azedinho.' : '') });
+      }
       const cl = climate(c);
       c.climate = cl.out; c.climateTips = cl.tips; c.placeAuto = c.auto;
       c.steps = steps(c);
