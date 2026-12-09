@@ -12,7 +12,7 @@
   const YEAST_N = { kcal: 325, carb: 41.22, prot: 40.44, fat: 7.61, b1: 0.17 / 7 * 100, b3: 2.78 / 7 * 100, fol: 163.8 / 7 * 100 };
   const SALT_N = { na: 39340 };
   /* soro ácido do iogurte (acid whey, USDA 01113), por 100 g */
-  const WHEY_N = { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 };
+  const WHEY_N = window.SORO_IOG_N || { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 };
   const WHEY_W = 0.93;
   const SUGAR_N = { kcal: 387, carb: 99.98, sugar: 99.8, addsugar: 99.8, ca: 1, k: 2 };
   const OIL_N = { kcal: 884, fat: 100, sat: 15.65, mono: 22.78, poly: 57.74 };
@@ -112,7 +112,7 @@
     if (useSoro) {
       needW = base.soro * WHEY_W; soroMax = base.soro;
       const comp = Math.max(0, needW - q.soro * WHEY_W);
-      base.agua = comp; q.agua = ovq(st, 'agua', comp);
+      base.agua = comp; q.agua = st.soroW != null && isFinite(st.soroW) ? Number(st.soroW) : ovq(st, 'agua', comp);
       soroSh = Math.min(1, q.soro * WHEY_W / Math.max(1, needW));
     }
     const seeds = seeds0.map(x => { const g = ovq(st, 's_' + x.s.id, x.g); return { s: x.s, g, g0: x.g, soak: g * x.s.soak }; });
@@ -183,9 +183,8 @@
     const L = c.lots, out = [];
     const order = ['branca', 'integral', 'soro', 'agua', 'leite', 'ovo', 'acucar', 'oleo', 'ferm', 'sal', 'passas', 'canela'];
     order.forEach(id => {
-      if (c.base[id] == null || (c.base[id] < 0.05 && !(id === 'branca' || id === 'integral'))) return;
+      if (c.base[id] == null || (c.base[id] < 0.05 && !(id === 'branca' || id === 'integral') && !(id === 'agua' && c.useSoro))) return;
       if ((id === 'branca' || id === 'integral') && c.base[id] < 0.5) return;
-      if (id === 'agua' && c.useSoro && c.q.agua < 0.5) return;
       const I = ING[id], num = c.q[id];
       let name = I.name, sub = I.sub || '';
       if (id === 'ferm') { name = c.fresh ? 'Fermento biológico fresco' : I.name; sub = (c.fresh ? 'três vezes a quantidade do seco. ' : '') + (c.ym !== 1 ? 'Já ajustado: ' + (c.freeze ? 'massa congelada (+50%)' : '') + (c.freeze && c.ymWhy ? ' e ' : '') + (c.ymWhy || (c.cold ? 'fermentação lenta na geladeira' : '')) : ''); }
@@ -363,12 +362,12 @@
       { id: 'integral', label: 'Integral com sementes', short: '0 a 100% integral', desc: 'Mistura farinha branca e integral na proporção que você escolher e sementes à vontade. A água sobe com a integral; sementes que incham vão de molho.', xs: ['linha', 'giras', 'gerg'] }
     ],
     amount: {
-      label: o => (o.base === 'flour' ? 'Quantidade de farinha' : 'Quantidade de massa pronta'),
+      label: o => (o.base === 'total' ? 'Quantidade de massa crua' : 'Quantidade de farinha'),
+      alt: { opt: 'base', on: 'total', off: 'flour', label: 'Massa crua', main: 'Farinha', fin: 'Pão assado' },
       min: 100, max: 2000, step: 50, def: 500, unit: 'g',
       ticks: ['100 g', '500 g', '1 kg', '1,5 kg', '2 kg']
     },
     options: [
-      { id: 'base', label: 'Medir por', choices: [{ id: 'flour', label: 'Farinha' }, { id: 'total', label: 'Massa pronta' }], def: 'flour' },
       optMetodo('bat'),
       { id: 'yeast', label: 'Fermento', choices: [{ id: 'dry', label: 'Seco instantâneo' }, { id: 'fresh', label: 'Fresco' }], def: 'dry' },
       { id: 'prep', label: 'Preparo', choices: [{ id: 'same', label: 'Mesmo dia' }, { id: 'eve', label: 'Véspera' }, { id: 'freeze', label: 'Congelar' }], def: 'same' },
@@ -384,10 +383,10 @@
     compute(st) {
       const c = calc(st);
       c.rows = rows(c);
-      c.totalRow = { name: 'Massa pronta', v: c.total, p: c.total / c.lots };
+      c.totalRow = { name: 'Massa crua', v: c.total, p: c.total / c.lots };
       c.tableNote = (c.eve ? 'Pese os secos hoje à noite. ' : '') + (c.lots > 1 ? 'Os totais valem para tudo; use a coluna “Por lote” para sovar.' : 'Medidas em gramas.');
       c.tiles = [
-        { k: 'Massa pronta', v: nf0.format(c.total) + ' g', s: 'com ' + nf0.format(c.flour) + ' g de farinha' },
+        { k: 'Massa crua', v: nf0.format(c.total) + ' g', s: 'com ' + nf0.format(c.flour) + ' g de farinha' },
         { k: 'Rende', v: c.pieces + ' ' + (c.pieces === 1 ? c.v.tw[0] : c.v.tw[1]), s: (c.vid === 'hamburguer' ? 'de hambúrguer, ' : '') + 'cerca de ' + nf0.format(c.pieceW) + ' g de massa cada' }
       ];
       c.verdicts = verdicts(c);

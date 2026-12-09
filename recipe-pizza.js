@@ -40,7 +40,7 @@
   const FLOUR_STRONG = Object.assign({}, FLOUR_AP, { kcal: 361, carb: 72.5, prot: 12.0, fat: 1.7, sat: 0.24, mono: 0.14, poly: 0.70 });
   const YEAST_N = { kcal: 325, carb: 41.22, prot: 40.44, fat: 7.61, b1: 2.43, b3: 39.7, fol: 2340 };
   const SALT_N = { na: 39340 };
-  const WHEY_N = { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 };
+  const WHEY_N = window.SORO_IOG_N || { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 };
   const WHEY_W = 0.93;
   const OLIVE_N = { kcal: 884, fat: 100, sat: 13.8, mono: 73, poly: 10.5, trans: 0, chol: 0 };
   const SUGAR_N = { kcal: 387, carb: 100, sugar: 100, addsugar: 100 };
@@ -90,8 +90,9 @@
     let needW = 0, soroSh = 0;
     if (soroOn && use('water')) {
       needW = x.flour * hyd;
-      const wv = Number(ov.water);
-      if (!(ov.water != null && isFinite(wv) && wv >= 0)) { x.water = Math.round(Math.max(0, needW - x.soro * WHEY_W)); b0.water = x.water; }
+      const wv = st.soroW != null && isFinite(st.soroW) ? Number(st.soroW) : Number(ov.water);
+      if (!((st.soroW != null || ov.water != null) && isFinite(wv) && wv >= 0)) { x.water = Math.round(Math.max(0, needW - x.soro * WHEY_W)); b0.water = x.water; }
+      else { x.water = wv; b0.water = Math.round(Math.max(0, needW - x.soro * WHEY_W)); }
       soroSh = Math.min(1, x.soro * WHEY_W / Math.max(1, needW));
     }
     const dough = x.flour + x.water + x.soro + x.salt + x.yeast + x.oil + x.sugar;

@@ -92,3 +92,94 @@ ACT.catnew = function () {
   toast('Categoria “' + name + '” criada e marcada nesta receita.');
 };
 (function () { const s = document.createElement('style'); s.textContent = '.cbox{display:inline-block;width:14px;height:14px;border:1.5px solid var(--line);border-radius:4px;vertical-align:-2px}'; document.head.appendChild(s); })();
+
+/* ===== 3.7.2: Atribuir em lote =====
+   Uma folha com três modos (Adicionar, Tirar, Substituir), várias categorias e várias receitas de uma vez.
+   Atalhos: copiar as categorias de uma receita, filtrar receitas por busca ou por categoria, marcar todas as visíveis. */
+(function () {
+  const LT = () => { const o = U.ov; if (!o.tags) { o.tags = []; o.recs = []; o.mode = 'add'; o.q = ''; o.fc = ''; } return o; };
+  const recName = r => r.family || r.title;
+  function visRecs(o) {
+    const q = norm(o.q || '').trim();
+    return RECIPES.slice().sort((a, b) => recName(a).localeCompare(recName(b), 'pt-BR')).filter(r => {
+      if (o.fc === '__none') { if (catsOf(r).length) return false; }
+      else if (o.fc && !inCat(r, o.fc)) return false;
+      return !q || norm(recName(r) + ' ' + (r.m && r.m.cat || '')).indexOf(q) >= 0;
+    });
+  }
+  function listHTML(o) {
+    const vs = visRecs(o);
+    return vs.length ? vs.map(r => { const on = o.recs.indexOf(r.id) >= 0;
+      return '<button type="button" class="rrow" data-a="ltrec" data-id="' + r.id + '" aria-pressed="' + on + '"><span class="rt">' + (on ? ic('check', 'sm') + ' ' : '<span class="cbox"></span> ') + esc(recName(r)) + '</span><span class="rs">' + esc(catsOf(r).join(', ') || 'Sem categoria') + '</span></button>'; }).join('')
+      : '<p class="empty">Nenhuma receita com esse filtro.</p>';
+  }
+  function summary(o) {
+    const nt = o.tags.length, nr = o.recs.length;
+    if (!nr) return 'Marque as receitas.';
+    if (!nt && o.mode !== 'set') return 'Marque as categorias.';
+    const t = nt + (nt === 1 ? ' categoria' : ' categorias'), rr = nr + (nr === 1 ? ' receita' : ' receitas');
+    return o.mode === 'add' ? 'Vai <b>adicionar</b> ' + t + ' em ' + rr + '. O que elas já têm continua.'
+      : o.mode === 'rem' ? 'Vai <b>tirar</b> ' + t + ' de ' + rr + '. As outras categorias delas continuam.'
+      : (nt ? 'Vai deixar ' + rr + ' <b>só</b> com ' + t + '. As outras categorias delas saem.' : 'Vai deixar ' + rr + ' <b>sem categoria</b>.');
+  }
+  function loteHTML(o) {
+    const C = catsData(), seg = (v, l) => '<button type="button" data-a="ltmode" data-v="' + v + '" aria-pressed="' + (o.mode === v) + '">' + l + '</button>';
+    const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(l) + '</option>';
+    return sheet('Atribuir em lote',
+      '<div class="seg full">' + seg('add', 'Adicionar') + seg('rem', 'Tirar') + seg('set', 'Substituir') + '</div>' +
+      '<p class="hint">Marque várias categorias e várias receitas: vale para uma categoria em muitas receitas, muitas categorias numa receita, ou muitas em muitas.</p>' +
+      '<h4>1. Categorias <small>(' + o.tags.length + ' marcadas)</small></h4><div class="chips">' +
+      C.list.map((c, i) => '<button type="button" class="chip' + (o.tags.indexOf(c) >= 0 ? ' on' : '') + '" data-a="lttag" data-i="' + i + '">' + esc(c) + '</button>').join('') + '</div>' +
+      '<div class="btnrow"><button type="button" class="btn sm" data-a="lttagall">Todas</button><button type="button" class="btn sm" data-a="lttagnone">Nenhuma</button></div>' +
+      '<label class="lab" for="ltsrc">Copiar as categorias de uma receita</label><select id="ltsrc" class="inp" data-i="ltsrc">' + opt('', 'Escolha uma receita…', '') +
+      RECIPES.slice().sort((a, b) => recName(a).localeCompare(recName(b), 'pt-BR')).map(r => opt(r.id, recName(r) + ' (' + (catsOf(r).join(', ') || 'sem categoria') + ')', '')).join('') + '</select>' +
+      '<h4>2. Receitas <small data-x="ltn">(' + o.recs.length + ' marcadas)</small></h4>' +
+      '<div class="addrow"><input id="ltq" class="inp" type="search" data-i="ltq" placeholder="Buscar receita" value="' + esc(o.q || '') + '" autocomplete="off"></div>' +
+      '<select class="inp" data-i="ltfc" aria-label="Mostrar receitas da categoria">' + opt('', 'Todas as categorias', o.fc) + opt('__none', 'Sem categoria', o.fc) + C.list.map(c => opt(c, c, o.fc)).join('') + '</select>' +
+      '<div class="btnrow"><button type="button" class="btn sm" data-a="ltall">Marcar as visíveis</button><button type="button" class="btn sm" data-a="ltnone">Desmarcar todas</button></div>' +
+      '<div class="stack" id="ltlist">' + listHTML(o) + '</div>' +
+      '<p class="hint" id="ltsum">' + summary(o) + '</p>' +
+      '<div class="btnrow"><button type="button" class="btn pri" data-a="ltok">Aplicar</button><button type="button" class="btn" data-a="ovx">Fechar</button></div>');
+  }
+  function refreshList() { const o = U.ov, l = $('#ltlist'); if (!l) return; l.innerHTML = listHTML(o); const s = $('#ltsum'); if (s) s.innerHTML = summary(o); const n = $('[data-x="ltn"]'); if (n) n.textContent = '(' + o.recs.length + ' marcadas)'; }
+  const keepScroll = fn => { const sb = $('#layer .sb'), y = sb ? sb.scrollTop : 0; fn(); const s2 = $('#layer .sb'); if (s2) s2.scrollTop = y; };
+  const _ov3 = ovHTML;
+  ovHTML = function () { const o = U.ov; if (o && o.k === 'lote') return loteHTML(LT()); return _ov3(); };
+  Object.assign(ACT, {
+    catlote() { setOv({ k: 'lote' }); },
+    ltmode(b) { LT().mode = b.dataset.v; keepScroll(renderOv); },
+    lttag(b) { const o = LT(), c = catsData().list[+b.dataset.i], k = o.tags.indexOf(c); if (k >= 0) o.tags.splice(k, 1); else o.tags.push(c); keepScroll(renderOv); },
+    lttagall() { LT().tags = catsData().list.slice(); keepScroll(renderOv); },
+    lttagnone() { LT().tags = []; keepScroll(renderOv); },
+    ltrec(b) { const o = LT(), id = b.dataset.id, k = o.recs.indexOf(id); if (k >= 0) o.recs.splice(k, 1); else o.recs.push(id); keepScroll(refreshList); },
+    ltall() { const o = LT(); visRecs(o).forEach(r => { if (o.recs.indexOf(r.id) < 0) o.recs.push(r.id); }); keepScroll(refreshList); },
+    ltnone() { LT().recs = []; keepScroll(refreshList); },
+    ltok() {
+      const o = LT(), C = catsData();
+      if (!o.recs.length) { toast('Marque pelo menos uma receita.'); return; }
+      if (!o.tags.length && o.mode !== 'set') { toast('Marque pelo menos uma categoria.'); return; }
+      let n = 0;
+      o.recs.forEach(id => {
+        const r = R(id); if (!r) return;
+        const cur = catsOf(r).slice(); let l;
+        if (o.mode === 'add') l = cur.concat(o.tags.filter(t => cur.indexOf(t) < 0));
+        else if (o.mode === 'rem') l = cur.filter(t => o.tags.indexOf(t) < 0);
+        else l = o.tags.slice();
+        l = l.filter(t => cidx(C.list, t) >= 0);
+        if (l.length !== cur.length || l.some((t, i) => cur.indexOf(t) < 0)) n++;
+        catSetList(id, l);
+      });
+      syncCats(); save(); render();
+      const nr = o.recs.length; o.recs = [];
+      setOv(o);
+      toast(n ? n + (n === 1 ? ' receita mudou.' : ' receitas mudaram.') : 'Nada mudou: as receitas já estavam assim.' + (nr ? '' : ''));
+    }
+  });
+  INP.ltq = function (t) { U.ov.q = t.value; refreshList(); };
+  INP.ltfc = function (t) { U.ov.fc = t.value; refreshList(); };
+  INP.ltsrc = function (t) { const r = R(t.value); if (!r) return; LT().tags = catsOf(r).slice(); keepScroll(renderOv); toast('Categorias de ' + recName(r) + ' marcadas no passo 1.'); };
+  const _sr = screenReceitas;
+  screenReceitas = function () {
+    return _sr().replace(' Gerenciar categorias</button></div>', ' Gerenciar categorias</button></div><div class="btnrow"><button type="button" class="btn" data-a="catlote">' + ic('check', 'sm') + ' Atribuir em lote</button></div>');
+  };
+})();

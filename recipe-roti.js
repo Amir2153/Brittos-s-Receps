@@ -11,8 +11,8 @@
     servings: c => Math.max(1, Math.round(c.amount / 2)), naCheck: true,
     ing: [
       { id: 'atta', name: 'Farinha integral (atta)', q: 30, n: NUT.atta, moist: 11 },
-      { id: 'soro', name: 'Soro do iogurte, morno', sub: 'toque no número e digite quantos ml você tem (1 ml ≈ 1 g); a água completa o resto', q: 20 / 0.93, when: o => o.liq === 'soro', loss: 0.6, moist: 93, n: { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 }, h: g => H.ml(g) },
-      { id: 'agua', name: 'Água morna (pani)', q: (o, st) => { if (o.liq !== 'soro') return 20; const k = st.amount || 1, sv = st.ov && st.ov.soro != null ? Number(st.ov.soro) : 20 / 0.93 * k; return Math.max(0, 20 - sv * 0.93 / k); }, loss: 0.6, moist: 100, n: {}, h: g => H.ml(g) },
+      { id: 'soro', name: 'Soro do iogurte, morno', sub: 'toque no número e digite quantos ml você tem (1 ml ≈ 1 g); a água completa o resto', q: 20 / 0.93, when: o => o.liq === 'soro', loss: 0.6, moist: 93, n: window.SORO_IOG_N || { kcal: 24, carb: 5.1, sugar: 5.1, prot: 0.76, fat: 0.09, na: 48, ca: 103, mg: 10, p: 78, k: 143, zn: 0.43, b2: 0.14 }, h: g => H.ml(g) },
+      { id: 'agua', name: 'Água morna (pani)', q: (o, st) => { if (o.liq !== 'soro') return 20; const k = st.amount || 1; if (st.soroW != null && isFinite(st.soroW)) return Math.max(0, Number(st.soroW) / k); const sv = st.ov && st.ov.soro != null ? Number(st.ov.soro) : 20 / 0.93 * k; return Math.max(0, 20 - sv * 0.93 / k); }, loss: 0.6, moist: 100, n: {}, h: g => H.ml(g) },
       { id: 'sal', name: 'Sal (namak)', q: 0.2, when: o => o.sal === 'pitada', n: NUT.sal, moist: 0 }
     ],
     tiles: c => [{ k: 'Rende', v: c.amount + (c.amount === 1 ? ' roti' : ' rotis'), s: 'de ≈ ' + nf0.format(c.cooked / c.amount) + ' g, 15 a 18 cm' }, { k: 'Por roti', v: nf0.format(c.n.kcal * c.cooked / c.amount / 100) + ' kcal', s: nf0.format(c.n.prot * c.cooked / c.amount / 100) + ' g de proteína · ' + nf0.format(c.n.fiber * c.cooked / c.amount / 100) + ' g de fibra' }],

@@ -5,6 +5,9 @@
    3. Migração dos dados salvos (calendário, consumo, favoritos, planejamento) dos ids antigos para os pratos novos.
    4. Categorias padrão em vários eixos (CATS_DEF), lidas pelo cats.js. */
 (function () {
+  /* 3.7.2: soro do iogurte usado em pão, pizza e roti = o soro que sai do iogurte grego do próprio app (recipe-iogurte.js, USDA soro ácido), por 100 g */
+  window.SORO_IOG_N = { kcal: 18, prot: 0.76, carb: 3.4, sugar: 3.4, fat: 0.09, sat: 0.06, mono: 0.02, poly: 0, chol: 1, fiber: 0,
+    na: 36, ca: 103, fe: 0.02, mg: 9, p: 78, k: 140, zn: 0.43, b1: 0.04, b2: 0.14, b3: 0.08, b6: 0.04, fol: 1 };
   /* ---------- 1. Forno elétrico ---------- */
   const RES = { cb: '▲▼ cima e baixo', b: '▼ só a de baixo', c: '▲ só a de cima (grill)' };
   /* fases: [{ f: 'Pré-aquecer', T: 220, r: 'cb', min: '15 min' }, ...]; o.grade: 'do meio' | 'de baixo' | 'de cima' */

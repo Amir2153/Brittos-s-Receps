@@ -571,6 +571,13 @@ td.k, th.k { width: 34px; }
 .ahint { font-size: 0.8125rem; color: var(--muted); text-align: center; margin-top: 4px; }
 .basis { display: flex; flex-direction: column; gap: 8px; }
 .basis .ahint { text-align: left; margin: 0; }
+.sorobox { margin-top: 10px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; display: flex; flex-direction: column; gap: 8px; }
+.sorow { display: flex; gap: 12px; flex-wrap: wrap; }
+.sorow label { display: flex; flex-direction: column; gap: 3px; font-size: .8125rem; color: var(--muted); }
+.sorow label span { display: flex; align-items: center; gap: 4px; color: var(--ink); }
+.sorow .ain { width: 90px; }
+.sorobox .ahint { text-align: left; margin: 0; }
+.sorobox .chip { align-self: flex-start; }
 .finrow { display: flex; flex-direction: column; gap: 6px; }
 .finrow label { font-size: 0.875rem; color: var(--muted); }
 .finin { display: flex; align-items: baseline; gap: 8px; }
@@ -795,7 +802,7 @@ function buildView(r) {
       '<span class="ain-w" data-x="ainw" hidden><input class="ain" data-role="ain" type="text" inputmode="decimal" aria-label="Quantidade"><span data-x="aunit"></span></span><div class="ahint">Toque no número para digitar o valor que quiser.</div></div>' +
       '<button class="step-btn" type="button" data-role="plus" aria-label="Aumentar ' + a.step + ' ' + a.unit + '">+</button></div>' +
       '<div><input type="range" data-role="range" min="' + a.min + '" max="' + a.max + '" step="' + a.step + '" value="' + a.def + '" aria-label="Quantidade">' +
-      '<div class="scale" aria-hidden="true">' + ticks + '</div></div><div data-x="presets">' + presets + '</div><div class="basis" data-x="basis"></div>' + opts +
+      '<div class="scale" aria-hidden="true">' + ticks + '</div></div><div data-x="presets">' + presets + '</div><div class="basis" data-x="basis"></div>' + opts + '<div data-x="soro"></div>' +
     '</section>' + climHTML +
     extrasHTML(r) +
     '<section class="card saved" data-x="saved" hidden></section>' +
@@ -851,7 +858,7 @@ function wireView(r, el) {
     if (role === 'minus') { const t = Math.ceil(st.amount / A.step - 1e-9) * A.step - A.step; setAmount(r, t, t < A.min); }
     else if (role === 'plus') setAmount(r, Math.floor(st.amount / A.step + 1e-9) * A.step + A.step);
     else if (role === 'aedit') aEdit(r, true);
-    else if (role === 'basis') { st.basis = b.dataset.b; renderRecipe(r); if (st.basis === 'final') { const i = $('[data-role="fin"]', views[r.id]); if (i) { i.focus(); i.select(); } } }
+    else if (role === 'basis') { basisSwitch(r, st, b.dataset.b); renderRecipe(r); if (st.basis === 'final') { const i = $('[data-role="fin"]', views[r.id]); if (i) { i.focus(); i.select(); } } }
     else if (role === 'finok') { const i = $('[data-role="fin"]', views[r.id]); finCommit(r, i && i.value); }
     else if (role === 'preset') setAmount(r, Number(b.dataset.a));
     else if (role === 'opt') { st.opts[b.dataset.opt] = b.dataset.val; renderRecipe(r); }
@@ -871,6 +878,7 @@ function wireView(r, el) {
     else if (role === 'yreset') mxResetYellow(r, decodeURIComponent(b.dataset.k));
     else if (role === 'qresetall') mxResetAll(r);
     else if (role === 'mxtog' || role === 'mxall' || role === 'mxwho') mxClick(r, b, role);
+    else if (role === 'soroauto') { st.soroW = null; const w = soroWid(r); if (st.ov) delete st.ov[w]; renderRecipe(r); }
     else if (role === 'massok') { st.finT = Math.round(finalMass(r, st)); st._finA = st.amount; renderRecipe(r); }
     else if (role === 'massfix') finCommit(r, String(st.finT), true);
     else if (role === 'curm') cuRemove(r, Number(b.dataset.n));
@@ -902,6 +910,7 @@ function wireView(r, el) {
     else if (t.dataset.role === 'nopt') { st.nopts[t.dataset.opt] = t.value; renderNutri(r); }
   });
   el.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.role === 'sgp') sugPeopleEdit(r, t); });
+  el.addEventListener('change', e => { const t = e.target; if (t.dataset && t.dataset.role === 'soroin') soroEdit(r, t); });
   el.addEventListener('focusout', e => {
     if (e.target.dataset && e.target.dataset.role === 'eatinput') e.target.value = stateOf(r).eat;
     if (e.target.dataset && e.target.dataset.role === 'envin') e.target.value = fmtQ(stateOf(r).env[e.target.dataset.f]);
@@ -934,11 +943,28 @@ function finCommit(r, raw, force) {
   st.finT = t; setAmount(r, x, true); st._finA = st.amount;
   const bx = $('[data-x="basis"]', views[r.id]); if (bx) bx.innerHTML = basisHTML(r, st);
 }
+/* 3.7.2: "Calcular por" com terceira opção (pão: Farinha | Massa crua | Pão assado); trocar converte a quantidade */
+function basisSwitch(r, st, b) {
+  const a = E(r, st).amount, al = a.alt;
+  if (al) {
+    const want = b === 'alt' ? al.on : al.off, cur = st.opts[al.opt] === al.on ? al.on : al.off;
+    if (want !== cur) {
+      let c = null; try { c = r.compute(st); } catch (e) {}
+      const nv = c ? (want === al.on ? (c.total || st.amount) : (c.flour || st.amount)) : st.amount;
+      const was = st.amount; st.opts[al.opt] = want;
+      st.amount = Math.min(a.max, Math.max(amtLo(a), Math.round(nv)));
+      if (was > 0 && st.amount !== was) st.ov = ovScale(st.ov, st.amount / was);
+    }
+  }
+  st.basis = b === 'final' ? 'final' : 'main';
+}
 function basisHTML(r, st, c) {
   const a = E(r, st).amount, lab = typeof a.label === 'function' ? a.label(st.opts) : a.label, fin = st.basis === 'final';
+  const al = a.alt, altOn = !!(al && !fin && st.opts[al.opt] === al.on);
   let h = '<div class="toggle-group"><span>Calcular por</span><div class="seg" role="group" aria-label="Calcular por">' +
-    '<button type="button" data-role="basis" data-b="main" aria-pressed="' + !fin + '">' + lab + '</button>' +
-    '<button type="button" data-role="basis" data-b="final" aria-pressed="' + fin + '">Prato pronto</button></div></div>';
+    (al ? '<button type="button" data-role="basis" data-b="main" aria-pressed="' + (!fin && !altOn) + '">' + al.main + '</button><button type="button" data-role="basis" data-b="alt" aria-pressed="' + altOn + '">' + al.label + '</button>'
+      : '<button type="button" data-role="basis" data-b="main" aria-pressed="' + !fin + '">' + lab + '</button>') +
+    '<button type="button" data-role="basis" data-b="final" aria-pressed="' + fin + '">' + (al && al.fin || 'Prato pronto') + '</button></div></div>';
   const m = finalMass(r, st, c);
   if (fin) h += '<div class="finrow"><label for="fin-' + r.id + '">Quanto quer de prato pronto?</label><div class="finin"><input id="fin-' + r.id + '" class="ain" data-role="fin" type="text" inputmode="decimal" value="' + nf0.format(Math.round(m)).replace(/\./g, '') + '"><span>g</span><button type="button" class="chip" data-role="finok">Calcular</button></div>' +
     '<p class="ahint">O cartão acerta a quantidade acima para chegar nesse peso. Estimativa: ≈ ' + nf0.format(m) + ' g de prato pronto com ' + fmtAmountTxt(a, st.amount) + '.</p></div>';
@@ -1190,6 +1216,7 @@ function renderRecipe(r) {
   $('[data-role="minus"]', el).disabled = st.amount <= amtLo(a);
   $('[data-role="plus"]', el).disabled = st.amount >= a.max;
   syncOptions(el, 'opt', st.opts);
+  renderSoro(r, el, st, c);
   syncExtras(r, el, st);
   renderClimate(r, el, st, c);
   $('[data-x="tiles"]', el).innerHTML = c.tiles.map(t => '<div class="tile"><div class="k">' + t.k + '</div><div class="v">' + t.v + '</div><div class="s">' + t.s + '</div></div>').join('');
@@ -1204,6 +1231,32 @@ function renderRecipe(r) {
   renderNutri(r, c);
 }
 
+/* 3.7.2: soro do iogurte + água com os dois campos à vista (pão, pizza, roti) */
+function soroWid(r) { return r.id === 'pizza' ? 'water' : 'agua'; }
+function soroEdit(r, t) {
+  const st = stateOf(r), v = numQ(t.value), w = soroWid(r); st.ov = st.ov || {};
+  if (!(isFinite(v) && v >= 0)) { renderRecipe(r); return; }
+  if (t.dataset.k === 'soro') { st.ov.soro = v; st.soroW = null; } else st.soroW = v;
+  renderRecipe(r);
+}
+function renderSoro(r, el, st, c) {
+  const bx = $('[data-x="soro"]', el); if (!bx) return;
+  const lk = Object.keys(st.opts || {}).find(k => k === 'liq' || /__liq$/.test(k));
+  if (!(lk && st.opts[lk] === 'soro')) { bx.innerHTML = ''; return; }
+  if (document.activeElement && bx.contains(document.activeElement)) return;
+  const rows = (c && c.rows) || [], w = soroWid(r), num = id => { const x = rows.find(y => y.id === id); return x ? Number(x.num != null ? x.num : x.v) || 0 : 0; };
+  const sg = num('soro'), wg = num(w), need = c.needW || (r.id === 'roti' ? 20 * st.amount : sg * 0.93 + wg);
+  const N = window.SORO_IOG_N || { prot: 0.76, kcal: 18 }, man = st.soroW != null || !!(st.ov && st.ov[w] != null);
+  const tot = sg * 0.93 + wg, diff = tot - need;
+  const g = v => gfmt(v) + ' g';
+  bx.innerHTML = '<div class="sorobox"><b>Soro do iogurte + água</b><div class="sorow">' +
+    '<label>Soro<span><input class="ain" data-role="soroin" data-k="soro" type="text" inputmode="decimal" value="' + Math.round(sg) + '">g</span></label>' +
+    '<label>Água<span><input class="ain" data-role="soroin" data-k="agua" type="text" inputmode="decimal" value="' + Math.round(wg) + '">g</span></label></div>' +
+    '<p class="ahint">A massa pede <b>' + g(need) + '</b> de água no total. O soro tem 93% de água, então ' + g(sg) + ' de soro contam como ' + g(sg * 0.93) + '. ' +
+    (man ? 'Água digitada por você' + (Math.abs(diff) > 5 ? ': a massa fica com ' + g(Math.abs(diff)) + (diff > 0 ? ' de água a mais (mais mole).' : ' de água a menos (mais firme).') : '.') : 'Digite o soro que você tem e a água completa sozinha; se quiser outra água, digite a água também.') +
+    ' Do soro vêm ' + nf1.format(sg * N.prot / 100) + ' g de proteína e ' + nf0.format(sg * N.kcal / 100) + ' kcal (soro do iogurte grego do app: ' + nf1.format(N.prot) + ' g de proteína em 100 g).</p>' +
+    (man ? '<button type="button" class="chip" data-role="soroauto">Água automática</button>' : '') + '</div>';
+}
 function renderNutri(r, cc) {
   const st = stateOf(r), el = views[r.id], nu = E(r, st).nutri;
   const c = cc || r.compute(st);
@@ -1664,14 +1717,24 @@ function sgPeople() {
   return sgDemo().slice(0, 5);
 }
 function sugHTML(r) {
-  return '<section class="card sug" aria-label="Sugestão de quantidade"><div class="card-head"><h2>Sugestão de quantidade</h2>' +
-    '<p>Usa as metas de cada pessoa da família para sugerir quanto do prato pronto servir a cada uma e quanto preparar.</p></div>' +
-    '<div class="rfoot sgfoot"><button type="button" class="rbtn pri" data-role="sgopen">Sugestão de quantidade</button></div>' +
-    '<div data-x="sgout" aria-live="polite"></div><div class="sgsheet" data-x="sgsheet" hidden></div></section>';
+  /* 3.7.2: a Sugestão abre pelo botão no topo da receita; aqui fica só a folha */
+  return '<div class="sgsheet" data-x="sgsheet" hidden></div>';
+}
+function sgKey(r) { const st = stateOf(r); return r.id + '/' + (st.v || ''); }
+function sgDef(r) { const q = D.plan && D.plan.qty; return q ? q[sgKey(r)] || null : null; }
+function sgSaveDef(r) {
+  const st = stateOf(r), g = sgState(r), s = sgCalc(r), nd = sgNeed(r, s.total), a = E(r, st).amount;
+  if (!nd || !(s.total > 0)) { toast('Sem conta para salvar. Confira as metas em Metas.'); return; }
+  if (!D.plan || typeof D.plan !== 'object') D.plan = {};
+  D.plan.qty = D.plan.qty || {};
+  D.plan.qty[sgKey(r)] = { a: nd.one, u: a.unit, g: Math.round(s.total), n: s.rows.filter(x => x.on).length, meal: g.meal, mac: g.mac, role: g.role, at: todayIso() };
+  save(); toast('Quantidade padrão salva: ' + nf0.format(nd.one) + ' ' + a.unit + '. A Projeção do Calendário usa esta quantidade.');
+  const sh = $('[data-x="sgsheet"]', views[r.id]); if (sh) sh.hidden = true;
+  if (typeof RH.afterSgDef === 'function') RH.afterSgDef(r);
 }
 function sgState(r) {
   const st = stateOf(r);
-  if (!st.sg) { const p = sgPrefs(); st.sg = { meal: p.meal || 'almoco', mac: p.mac || 'carb', role: p.role || 'p1', on: null, show: false }; }
+  if (!st.sg) { const p = sgPrefs(), d = sgDef(r) || {}; st.sg = { meal: d.meal || p.meal || 'almoco', mac: d.mac || p.mac || 'carb', role: d.role || p.role || 'p1', on: null, show: false }; }
   return st.sg;
 }
 function sgChips(role, list, cur) {
@@ -1692,7 +1755,14 @@ function sgSheetHTML(r) {
     '<p class="sgq">Qual refeição?</p>' + sgChips('sgmeal', SG_MEALS, g.meal) +
     '<p class="sgq">Esta receita entra como fonte de…</p>' + sgChips('sgmac', SG_MAC, g.mac) +
     '<p class="sgq">Que papel ela tem no prato?</p>' + sgChips('sgrole', SG_ROLE, g.role) + who +
-    '<div class="rfoot"><button type="button" class="rbtn" data-role="sgclose">Cancelar</button><button type="button" class="rbtn pri" data-role="sgcalc">Calcular</button></div></div>';
+    '<div data-x="sgout" aria-live="polite"></div>' + sgDefHTML(r) +
+    '<div class="rfoot"><button type="button" class="rbtn" data-role="sgclose">Fechar</button><button type="button" class="rbtn pri" data-role="sgsave">Salvar como quantidade padrão</button></div>' +
+    '<p class="fine">Salvar não marca nenhum dia: só define a quantidade desta receita' + (r.variants && r.variants.length > 1 ? ' (nesta variação)' : '') + ' que a Projeção do Calendário usa quando sugere ou repete a receita, e que vai para a lista de compras dos dias salvos pela Projeção.</p></div>';
+}
+function sgDefHTML(r) {
+  const d = sgDef(r); if (!d) return '';
+  const lab = x => (SG_MEALS.find(y => y[0] === x.meal) || ['', ''])[1];
+  return '<p class="sgsum">Padrão salvo em ' + dmy(d.at) + ': <b>' + nf0.format(d.a) + ' ' + xesc(d.u || '') + '</b> (servir ≈ ' + nf0.format(d.g) + ' g de prato pronto para ' + d.n + (d.n === 1 ? ' pessoa' : ' pessoas') + ', ' + lab(d).toLowerCase() + '). <button type="button" class="xlink" data-role="sgdel">Tirar padrão</button></p>';
 }
 function sugPeopleEdit(r, t) {
   const p = sgPrefs(), arr = (p.people && p.people.length ? p.people : sgDemo()).slice();
@@ -1706,16 +1776,19 @@ function sugPeopleEdit(r, t) {
 }
 function sugClick(r, b, role) {
   const g = sgState(r), el = views[r.id], sh = $('[data-x="sgsheet"]', el);
-  if (role === 'sgopen') { sh.innerHTML = sgSheetHTML(r); sh.hidden = false; const f = sh.querySelector('button'); if (f) f.focus(); return; }
+  if (role === 'sgopen') { g.show = true; g.on = null; sh.innerHTML = sgSheetHTML(r); sh.hidden = false; renderSug(r); const f = sh.querySelector('button'); if (f) f.focus(); return; }
   if (role === 'sgclose') { sh.hidden = true; return; }
+  if (role === 'sgsave') { sgSaveDef(r); return; }
+  if (role === 'sgdel') { const q = D.plan && D.plan.qty; if (q) q[sgKey(r)] = undefined; save(); sh.innerHTML = sgSheetHTML(r); renderSug(r); toast('Padrão tirado. A Projeção volta a calcular a porção sozinha.'); if (typeof RH.afterSgDef === 'function') RH.afterSgDef(r); return; }
   if (role === 'sgmeal' || role === 'sgmac' || role === 'sgrole') {
     g[role.slice(2)] = b.dataset.v;
     $$('[data-role="' + role + '"]', sh).forEach(x => x.setAttribute('aria-pressed', x.dataset.v === b.dataset.v));
+    const p = sgPrefs(); p.meal = g.meal; p.mac = g.mac; p.role = g.role; sgSavePrefs(p); renderSug(r);
     return;
   }
   if (role === 'sgcalc') { const p = sgPrefs(); p.meal = g.meal; p.mac = g.mac; p.role = g.role; sgSavePrefs(p); g.show = true; g.on = null; sh.hidden = true; renderSug(r); $('[data-x="sgout"]', el).scrollIntoView({ block: 'nearest' }); return; }
   if (role === 'sgwho') { const i = Number(b.dataset.i); g.on[i] = !g.on[i]; renderSug(r); return; }
-  if (role === 'sguse') { setAmount(r, Number(b.dataset.a)); return; }
+  if (role === 'sguse') { sh.hidden = true; setAmount(r, Number(b.dataset.a)); return; }
 }
 /* gramas do prato pronto para cada pessoa */
 function sgCalc(r) {
@@ -2019,7 +2092,7 @@ function mxBoxHTML(r, st, c) {
   const cfg = mxCfg(r, st) || {};
   if (cfg.macro === false || !cfg.lev) return '';
   const g = mxState(r), ppl = sgPeople(), who = mxWho(st), all = !g.who || g.who.length >= ppl.length;
-  let h = '<div class="card-head"><h2>Ajustar macros</h2><p>Mexe na composição da receita para chegar perto da proporção de proteína, carboidrato e gordura das metas de quem vai comer. A quantidade de cada pessoa continua na Sugestão de quantidade, lá embaixo.</p></div>' +
+  let h = '<div class="card-head"><h2>Ajustar macros</h2><p>Mexe na composição da receita para chegar perto da proporção de proteína, carboidrato e gordura das metas de quem vai comer. A quantidade de cada pessoa fica no botão Sugestão, no topo da receita.</p></div>' +
     '<div class="rfoot mxfoot"><button type="button" class="rbtn' + (g.on ? ' pri' : '') + '" data-role="mxtog" aria-pressed="' + g.on + '">' + (g.on ? 'Ajustar macros: ligado' : 'Ajustar macros') + '</button></div>';
   if (!ppl.length) return h + '<p class="fine">Cadastre a família em Metas para usar o ajuste.</p>';
   h += '<div class="mxwho"><span class="mxl">Pelas metas de</span><div class="sgchips"><button type="button" class="xbtn xnone" data-role="mxall" aria-pressed="' + all + '">Todos</button>' +
@@ -2073,7 +2146,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '3.7.1';
+const VERSION = '3.7.2';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -2836,7 +2909,7 @@ function applyNames() {
 }
 function decorate(r, el) {
   const bar = document.createElement('div'); bar.className = 'rbar';
-  bar.innerHTML = '<button type="button" class="catb" data-a="rcat" data-id="' + r.id + '" aria-haspopup="dialog" aria-label="Categoria da receita"></button><button type="button" class="btn sm" data-a="rren" data-id="' + r.id + '" aria-haspopup="dialog">' + ic('edit', 'sm') + ' Renomear</button><button type="button" class="btn sm" data-a="fav" data-id="' + r.id + '" aria-pressed="false"></button><button type="button" class="btn sm" data-a="rnotes" data-id="' + r.id + '">' + ic('note', 'sm') + ' Notas</button>';
+  bar.innerHTML = '<button type="button" class="catb" data-a="rcat" data-id="' + r.id + '" aria-haspopup="dialog" aria-label="Categoria da receita"></button><button type="button" class="btn sm" data-a="rren" data-id="' + r.id + '" aria-haspopup="dialog">' + ic('edit', 'sm') + ' Renomear</button><button type="button" class="btn sm" data-a="fav" data-id="' + r.id + '" aria-pressed="false"></button><button type="button" class="btn sm" data-a="rnotes" data-id="' + r.id + '">' + ic('note', 'sm') + ' Notas</button><button type="button" class="btn sm" data-role="sgopen" aria-haspopup="dialog">' + ic('target', 'sm') + ' Sugestão</button>';
   el.insertBefore(bar, el.children[1]);
 }
 RH.decorate = (r, el) => { decorate(r, el); applyNames(); renderRecipe(r); if (NAV.rid === r.id) render(); };
