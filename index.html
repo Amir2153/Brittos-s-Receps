@@ -2146,7 +2146,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '3.7.2';
+const VERSION = '3.9';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -2193,7 +2193,7 @@ const IC = {
 };
 const ic = (n, c) => '<svg class="ic' + (c ? ' ' + c : '') + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + IC[n] + '</svg>';
 
-/* ---- Dados do usuário (ficam só neste aparelho) ---- */
+/* ---- Dados do usuário (neste aparelho e, com o Espelho ligado, na família) ---- */
 function defaults() {
   return { v: 1, fav: [], recent: [], cal: {}, items: {}, people: [], log: {}, notes: {}, shop: { extra: [], done: {} },
     cfg: { theme: 'auto', accent: '', size: 100, oven: 'C', wake: false, sound: true, vib: true } };
@@ -2209,126 +2209,242 @@ let D = loadData();
 function save() { try { syncMark(); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
 function CFG() { return D.cfg; }
 
-/* ---- Sincronização da família: pessoas e metas iguais em todos os celulares ----
-   As pessoas (nome, metas, micronutrientes) ficam também num banco gratuito na internet (Firebase).
-   Cada família tem um código secreto; quem tem o código (ou o link) vê e edita as mesmas pessoas.
-   Os registros do que cada um comeu continuam só neste aparelho. */
+/* ---- Espelho da família (3.9): o app inteiro igual em todos os celulares conectados ----
+   Tudo o que o app guarda neste aparelho (chaves "receitas.*" do localStorage) vai também para um banco
+   gratuito na internet (Firebase), separado por um código secreto da família. Isso inclui receitas renomeadas,
+   categorias, notas, favoritos, calendário, planejamento, visitas, lista de compras, alimentos, registros do dia,
+   metas, clima e aparência, e qualquer coisa nova que versões futuras guardarem com o prefixo "receitas.".
+   Cada valor é guardado em pedaços pequenos (um por campo), cada um com a hora da última mudança:
+   se os dois mexerem em coisas diferentes, as duas mudanças ficam; se mexerem na mesma, fica a mais recente.
+   Sem internet, as mudanças esperam e sobem quando a conexão voltar.
+   Fica fora do espelho só o que é do próprio aparelho: "receitas.sync*" (código e controle) e D.v / D.mig*. */
 const SYNC_DB = 'https://receitas-brittos-default-rtdb.firebaseio.com';
 const SYNC_KEY = 'receitas.sync';
-const SY = { busy: false, again: false, err: '', snap: {}, timer: 0 };
+const SY = { busy: false, again: false, err: '', timer: 0, prev: {}, applying: 0, marks: 0, es: null, pendRender: false };
 function syncCfg() { try { return JSON.parse(localStorage.getItem(SYNC_KEY) || 'null') || {}; } catch (e) { return {}; } }
-function syncSaveCfg(c) { try { localStorage.setItem(SYNC_KEY, JSON.stringify(c)); } catch (e) {} }
+function syncSaveCfg(c) { SY.applying++; try { localStorage.setItem(SYNC_KEY, JSON.stringify(c)); } catch (e) {} SY.applying--; }
 function syncReady() { return !!SYNC_DB && SYNC_DB.indexOf('SEU-PROJETO') < 0; }
 function syncOn() { return syncReady() && !!syncCfg().fam; }
 function syncUrl(p) { return SYNC_DB.replace(/\/+$/, '') + '/familias/' + encodeURIComponent(syncCfg().fam) + (p || '') + '.json'; }
 function syncLink() { return location.origin + location.pathname + '#fam=' + syncCfg().fam; }
-function syncPack(p) { return { name: p.name, goal: p.goal || {}, gt: p.gt || {}, micro: p.micro || [], u: p.u || 0 }; }
-function syncSig(p) { return JSON.stringify([p.name, p.goal, p.gt, p.micro || []]); }
-function syncSnap() { SY.snap = {}; D.people.forEach(p => { SY.snap[p.id] = syncSig(p); }); }
-/* Chamado a cada save(): percebe quem mudou ou saiu e marca a hora da mudança. */
-function syncMark() {
-  const now = Date.now(), c = syncCfg(), gone = c.gone || {}; let dirty = false;
-  D.people.forEach(p => { const s = syncSig(p); if (SY.snap[p.id] !== s) { p.u = now; dirty = true; } if (gone[p.id]) { delete gone[p.id]; dirty = true; } });
-  Object.keys(SY.snap).forEach(id => { if (!D.people.some(p => p.id === id)) { gone[id] = now; dirty = true; } });
-  syncSnap();
-  if (dirty) { c.gone = gone; syncSaveCfg(c); syncSoon(); }
+/* o que entra no espelho */
+function syncable(k) { return typeof k === 'string' && k.indexOf('receitas.') === 0 && k.indexOf(SYNC_KEY) !== 0; }
+/* campos internos de cada aparelho (versão e marcas de migração) não vão */
+function sySkip(k, f) { return k === 'receitas.v1' && /^(v|mig\w*)$/.test(f); }
+/* caminho → chave do banco (o Firebase não aceita . $ # [ ] / nas chaves) */
+function syEnc(s) { return encodeURIComponent(String(s)).replace(/[.!'()*~]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase()); }
+function syDec(k) { return k.split(',').map(x => { try { return decodeURIComponent(x); } catch (e) { return x; } }); }
+const SY_RAW = '\u0001raw';
+function syIsObj(v) { return v && typeof v === 'object' && !Array.isArray(v); }
+/* Desmonta um valor do localStorage em pedaços: { 'chave,campo,sub': 'json' } */
+function syFlat(k) {
+  const out = {}, raw = localStorage.getItem(k);
+  if (raw == null) return out;
+  let v; try { v = JSON.parse(raw); } catch (e) { v = { [SY_RAW]: raw }; out[syEnc(k)] = JSON.stringify(v); return out; }
+    const walk = (x, pre, top) => {
+    if (syIsObj(x) && Object.keys(x).length && !(SY_RAW in x)) {
+      Object.keys(x).forEach(f => { if (top && sySkip(k, f)) return; if (x[f] === undefined) return; walk(x[f], pre + ',' + syEnc(f), false); });
+    } else out[pre] = JSON.stringify(x === undefined ? null : x);
+  };
+  walk(v, syEnc(k), true);
+  return out;
 }
-function syncSoon(ms) { if (!syncOn()) return; clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, ms == null ? 800 : ms); }
-function syncFill(x) { const b = newPerson(x.name || '?'); return { goal: Object.assign(b.goal, x.goal || {}), gt: Object.assign(b.gt, x.gt || {}), micro: x.micro || [] }; }
-function syncNorm(s) { return String(s || '').trim().toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, ''); }
-/* Na primeira conexão, junta pessoas de mesmo nome (ex.: os dois criaram "Julio") e leva os registros juntos. */
-function syncAdopt(rem) {
-  Object.keys(rem).forEach(id => {
-    const x = rem[id]; if (!x || x.del || D.people.some(p => p.id === id)) return;
-    const l = D.people.find(p => !rem[p.id] && syncNorm(p.name) === syncNorm(x.name)); if (!l) return;
-    Object.keys(D.log).forEach(k => { if (k.indexOf(l.id + '|') === 0) { D.log[id + k.slice(l.id.length)] = D.log[k]; delete D.log[k]; } });
-    if (U.mp === l.id) U.mp = id; if (NAV.alvo && NAV.alvo.pid === l.id) NAV.alvo.pid = id;
-    delete SY.snap[l.id]; l.id = id; l.u = 0; SY.snap[id] = syncSig(l);
+function syKeys() { const a = []; for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (syncable(k)) a.push(k); } return a; }
+function syncSnap() { SY.prev = {}; syKeys().forEach(k => { SY.prev[k] = syFlat(k); }); }
+/* Marca a hora de cada pedaço que mudou neste aparelho. Chamado sozinho a cada gravação no localStorage. */
+function syMarkKey(k) {
+  const now = Date.now(), nf = syFlat(k), of = SY.prev[k] || {}, c = syncCfg(), ts = c.ts || (c.ts = {});
+  let dirty = false;
+  Object.keys(nf).forEach(p => { if (of[p] !== nf[p]) { ts[p] = now; dirty = true; } });
+  Object.keys(of).forEach(p => { if (!(p in nf)) { ts[p] = now; dirty = true; } });
+  SY.prev[k] = nf;
+  if (dirty) { SY.marks++; c.dirty = 1; syncSaveCfg(c); syncSoon(); }
+}
+function syncMark() {} /* compatibilidade: o save() antigo chama; agora a marcação é feita na gravação */
+(function () {
+  const P = Storage.prototype, set0 = P.setItem, rem0 = P.removeItem;
+  P.setItem = function (k, v) { set0.call(this, k, v); if (this === window.localStorage && !SY.applying && syncable(k)) try { syMarkKey(k); } catch (e) {} };
+  P.removeItem = function (k) { rem0.call(this, k); if (this === window.localStorage && !SY.applying && syncable(k)) try { syMarkKey(k); } catch (e) {} };
+})();
+function syncSoon(ms) { if (!syncOn()) return; clearTimeout(SY.timer); SY.timer = setTimeout(syncNow, ms == null ? 700 : ms); }
+/* pedaços com o valor de fábrica não ganham de nada que veio da família */
+let SY_DEF = null;
+function syDefaults() { if (!SY_DEF) { SY_DEF = {}; try { const k = syEnc(KEY), b = defaults(); Object.keys(b).forEach(f => { const x = b[f]; const w = (y, pre) => { if (syIsObj(y) && Object.keys(y).length) Object.keys(y).forEach(g => w(y[g], pre + ',' + syEnc(g))); else SY_DEF[pre] = JSON.stringify(y); }; w(x, k + ',' + syEnc(f)); }); } catch (e) {} } return SY_DEF; }
+function syLocalTs(p, c, has, json) {
+  const ts = c.ts || {};
+  if (ts[p] != null) return ts[p];
+  if (!has) return -1;
+  if (json === '{}' || json === '[]' || json === 'null' || syDefaults()[p] === json) return 0;
+  return c.init || 1;
+}
+/* aplica no localStorage os pedaços que vieram da família */
+function syApply(sets) {
+  const tops = {};
+  Object.keys(sets).forEach(p => { const segs = syDec(p); (tops[segs[0]] = tops[segs[0]] || []).push([segs.slice(1), sets[p]]); });
+  Object.keys(tops).forEach(k => {
+    const list = tops[k].sort((a, b) => a[0].length - b[0].length);
+    let root; try { root = JSON.parse(localStorage.getItem(k)); } catch (e) { root = null; }
+    let removed = false;
+    list.forEach(([segs, e]) => {
+      if (!segs.length) { if (e.d) { root = undefined; removed = true; } else { root = JSON.parse(e.v); removed = false; } return; }
+      if (e.d) { let o = root; for (let i = 0; i < segs.length - 1 && syIsObj(o); i++) o = o[segs[i]]; if (syIsObj(o)) delete o[segs[segs.length - 1]]; return; }
+      if (!syIsObj(root) || (SY_RAW in root)) root = {};
+      removed = false;
+      let o = root; for (let i = 0; i < segs.length - 1; i++) { if (!syIsObj(o[segs[i]])) o[segs[i]] = {}; o = o[segs[i]]; }
+      o[segs[segs.length - 1]] = JSON.parse(e.v);
+    });
+    SY.applying++;
+    try {
+      if (removed || root === undefined) localStorage.removeItem(k);
+      else if (syIsObj(root) && (SY_RAW in root)) localStorage.setItem(k, root[SY_RAW]);
+      else localStorage.setItem(k, JSON.stringify(root));
+    } catch (e) {}
+    SY.applying--;
+    SY.prev[k] = syFlat(k);
   });
+  return Object.keys(tops);
 }
+/* depois de receber mudanças: recarrega os dados e redesenha a tela */
+function syRefresh(keys) {
+  if (keys.indexOf(KEY) >= 0) {
+    const b = defaults(), d = loadData();
+    D = d; Object.keys(b).forEach(k => { if (D[k] === undefined) D[k] = b[k]; });
+    try { applyCfg(); } catch (e) {}
+    try { syncCats(); } catch (e) {}
+    try { applyNames(); } catch (e) {}
+    try { RECIPES.forEach(renderRecipe); } catch (e) {}
+    if (U.mp && !D.people.some(p => p.id === U.mp)) U.mp = null;
+    if (NAV.alvo && !D.people.some(p => p.id === NAV.alvo.pid)) NAV.alvo = null;
+  }
+  if (typeof window.onEspelho === 'function') try { window.onEspelho(keys); } catch (e) {}
+  syRender();
+}
+function syTyping() { const a = document.activeElement; return !!(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) && a.type !== 'checkbox' && a.type !== 'radio'); }
+function syRender() {
+  if (syTyping()) { SY.pendRender = true; return; }
+  SY.pendRender = false;
+  if (!U.ov) rerender(); else syCardUI();
+}
+document.addEventListener('focusout', () => setTimeout(() => { if (SY.pendRender && !syTyping()) syRender(); }, 50));
+function syCardUI() { const el = document.getElementById('sycard'); if (el) { const t = document.createElement('div'); t.innerHTML = syncCard(el.dataset.j === '1'); if (t.firstChild) el.replaceWith(t.firstChild); } }
+function syRev() { const a = new Uint8Array(6); crypto.getRandomValues(a); return Date.now() + '-' + Array.from(a, b => b.toString(16)).join(''); }
+async function syFetch(p, opt) { const r = await fetch(syncUrl(p), Object.assign({ cache: 'no-store' }, opt || {})); if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); }
 async function syncNow() {
   if (!syncOn()) return;
   if (SY.busy) { SY.again = true; return; }
-  SY.busy = true; SY.again = false;
+  SY.busy = true; SY.again = false; syCardUI();
+  const marks0 = SY.marks;
   try {
-    const res = await fetch(syncUrl('/people'), { cache: 'no-store' });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
-    const rem = (await res.json()) || {}, c = syncCfg(), gone = c.gone || {}, puts = [];
-    let changed = false;
-    if (!c.joined) { syncAdopt(rem); c.joined = 1; changed = true; }
-    Object.keys(rem).forEach(id => {
-      const x = rem[id]; if (!x || typeof x !== 'object') return;
-      const xu = x.u || 0, l = D.people.find(p => p.id === id);
-      if (x.del) {
-        if (l && (l.u || 0) > xu) puts.push(l);
-        else { if (l) { D.people = D.people.filter(p => p.id !== id); changed = true; } gone[id] = Math.max(gone[id] || 0, xu); }
-        return;
+    const rev = await syFetch('/espelho/rev');
+    let c = syncCfg();
+    if (rev && rev === c.seen && !c.dirty && !c.force) { c.last = Date.now(); syncSaveCfg(c); SY.err = ''; return; }
+    const rem = (await syFetch('/espelho/d')) || {};
+    c = syncCfg();
+    if (c.init == null) { c.init = Object.keys(rem).length ? 1 : 2; }
+    const ts = c.ts || (c.ts = {}), now = Date.now(), force = !!c.force;
+    /* daqui até gravar c, tudo é síncrono: nenhuma marcação nova se perde */
+    const loc = {}; syKeys().forEach(k => { if (!SY.prev[k]) SY.prev[k] = syFlat(k); Object.assign(loc, SY.prev[k]); });
+    Object.keys(SY.prev).forEach(k => { if (!localStorage.getItem(k)) SY.prev[k] = {}; });
+    const all = new Set(Object.keys(rem).concat(Object.keys(loc), Object.keys(ts)));
+    const sets = {}, puts = {};
+    all.forEach(p => {
+      const segs = syDec(p); if (!syncable(segs[0]) || (segs.length > 1 && sySkip(segs[0], segs[1]))) return;
+      const r = rem[p] && typeof rem[p] === 'object' ? rem[p] : null, ru = r ? (+r.u || 0) : -1, has = p in loc;
+      let lu = syLocalTs(p, c, has, loc[p]);
+      if (force && (has || (r && !r.d))) { lu = now; ts[p] = now; }
+      if (ru > lu) {
+        if (r.d) { if (has) sets[p] = r; }
+        else if (loc[p] !== r.v) sets[p] = r;
+        if (has || !r.d) ts[p] = ru;
+      } else if (lu > ru) {
+        if (lu <= 0 && !has) return;
+        puts[p] = has ? { v: loc[p], u: lu } : { d: 1, u: lu };
+      } else if (r && !r.d && has && loc[p] !== r.v) {
+        /* mesma hora e valores diferentes (raro): os dois aparelhos escolhem o mesmo, para não ficarem diferentes */
+        if (r.v > loc[p]) { sets[p] = r; ts[p] = ru; } else puts[p] = { v: loc[p], u: lu };
       }
-      if (gone[id] && gone[id] >= xu) { puts.push({ id, del: 1, u: gone[id] }); return; }
-      delete gone[id];
-      if (!l) { D.people.push(Object.assign({ id, name: x.name || '?', u: xu }, syncFill(x))); changed = true; }
-      else if (xu > (l.u || 0)) { Object.assign(l, { name: x.name || l.name, u: xu }, syncFill(x)); changed = true; }
-      else if ((l.u || 0) > xu) puts.push(l);
     });
-    D.people.forEach(l => { if (!rem[l.id]) puts.push(l); });
-    Object.keys(gone).forEach(id => { if (!rem[id]) puts.push({ id, del: 1, u: gone[id] }); });
-    for (const p of puts) {
-      const r = await fetch(syncUrl('/people/' + encodeURIComponent(p.id)), { method: 'PUT', body: JSON.stringify(p.del ? { del: 1, u: p.u } : syncPack(p)) });
-      if (!r.ok) throw new Error('HTTP ' + r.status);
+    let changedKeys = [];
+    if (Object.keys(sets).length) changedKeys = syApply(sets);
+    syncSaveCfg(c);
+    if (changedKeys.length) syRefresh(changedKeys);
+    const np = Object.keys(puts).length;
+    if (np) {
+      await syFetch('/espelho/d', { method: 'PATCH', body: JSON.stringify(puts) });
+      await syFetch('/espelho/rev', { method: 'PUT', body: JSON.stringify(syRev()) });
     }
-    c.gone = gone; c.last = Date.now(); syncSaveCfg(c); SY.err = '';
-    if (changed) {
-      syncSnap(); try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {}
-      if (NAV.alvo && !D.people.some(p => p.id === NAV.alvo.pid)) NAV.alvo = null;
-      if (!U.ov) rerender(); else if (U.ov.k === 'members') renderOv();
-    } else if (U.ov && U.ov.k === 'members') renderOv();
+    c = syncCfg();
+    if (!np) c.seen = rev;
+    delete c.force;
+    if (SY.marks === marks0) delete c.dirty;
+    c.last = Date.now(); syncSaveCfg(c); SY.err = '';
   } catch (e) {
     SY.err = navigator.onLine === false ? 'Sem internet: as mudanças sobem quando a conexão voltar.' : 'Não consegui falar com o servidor (' + (e && e.message || e) + ').';
-    if (U.ov && U.ov.k === 'members') renderOv();
   } finally {
-    SY.busy = false;
+    SY.busy = false; syCardUI();
     if (SY.again) syncSoon(300);
   }
 }
+/* aviso instantâneo: o banco avisa quando o outro celular mudou algo */
+function syListen() {
+  const want = syncOn() && document.visibilityState === 'visible' && typeof EventSource === 'function';
+  if (!want) { if (SY.es) { SY.es.close(); SY.es = null; } return; }
+  if (SY.es && SY.es._fam === syncCfg().fam) return;
+  if (SY.es) SY.es.close();
+  try {
+    const es = new EventSource(syncUrl('/espelho/rev')); es._fam = syncCfg().fam;
+    const go = () => syncSoon(150);
+    es.addEventListener('put', go); es.addEventListener('patch', go);
+    es.addEventListener('cancel', () => { es.close(); if (SY.es === es) SY.es = null; });
+    SY.es = es;
+  } catch (e) { SY.es = null; }
+}
 function syncNewCode() { const a = new Uint8Array(12); crypto.getRandomValues(a); return Array.from(a, b => 'abcdefghjkmnpqrstuvwxyz23456789'[b % 31]).join(''); }
 function syncCodeFrom(s) { const m = String(s || '').match(/fam=([a-z0-9]{12,40})/i) || String(s || '').trim().match(/^([a-z0-9]{12,40})$/i); return m ? m[1].toLowerCase() : ''; }
-function syncJoin(code) { const c = syncCfg(); if (c.fam !== code) { c.fam = code; c.joined = 0; c.gone = {}; syncSaveCfg(c); } syncNow().then(() => toast(SY.err ? SY.err : 'Família conectada: ' + D.people.length + (D.people.length === 1 ? ' pessoa.' : ' pessoas.'))); }
+function syncJoin(code) {
+  const c = syncCfg();
+  if (c.fam !== code) { c.fam = code; c.ts = {}; delete c.init; delete c.seen; c.dirty = 1; syncSaveCfg(c); }
+  syListen();
+  syncNow().then(() => toast(SY.err ? SY.err : 'Família conectada: este celular agora é um espelho do app da família.'));
+}
 /* Link recebido: .../#fam=CODIGO */
 function syncBoot() {
   syncSnap();
   const fromHash = () => { const code = syncCodeFrom(location.hash); if (!code || !syncReady()) return false; try { history.replaceState(history.state, '', location.pathname + location.search); } catch (e) {} syncJoin(code); return true; };
-  if (!fromHash()) syncSoon(0);
+  if (!fromHash()) { syListen(); syncSoon(0); }
   window.addEventListener('hashchange', fromHash);
-  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') syncSoon(0); });
-  window.addEventListener('online', () => syncSoon(0));
+  document.addEventListener('visibilitychange', () => { syListen(); if (document.visibilityState === 'visible') syncSoon(0); });
+  window.addEventListener('online', () => { syListen(); syncSoon(0); });
   setInterval(() => { if (document.visibilityState === 'visible') syncSoon(0); }, 30000);
 }
 function syncCard(joinOnly) {
   if (!syncReady()) return '';
-  const c = syncCfg();
-  if (!c.fam && joinOnly) return '<div class="card flat"><h3>Recebeu um link da família?</h3><p class="hint">Cole o link ou o código aqui para trazer as pessoas e metas que já foram criadas no outro celular.</p><input id="sycode" class="inp" type="text" placeholder="Link ou código da família" autocomplete="off"><div class="btnrow"><button type="button" class="btn" data-a="syjoin">Entrar na família</button></div></div>';
+  const c = syncCfg(), j = joinOnly ? '1' : '0';
+  if (!c.fam && joinOnly) return '<div class="card flat" id="sycard" data-j="1"><h3>Recebeu um link da família?</h3><p class="hint">Cole o link ou o código aqui para trazer o app da família (receitas, calendário, metas, aparência, tudo).</p><input id="sycode" class="inp" type="text" placeholder="Link ou código da família" autocomplete="off"><div class="btnrow"><button type="button" class="btn" data-a="syjoin">Entrar na família</button></div></div>';
   if (joinOnly) return '';
-  if (!c.fam) return '<div class="card flat"><h3>Compartilhar com a família</h3><p class="hint">Deixa estas pessoas e metas iguais nos celulares de quem você chamar. O que um mudar aparece no outro.</p>' +
+  if (!c.fam) return '<div class="card flat" id="sycard" data-j="0"><h3>Espelho da família</h3><p class="hint">Deixa o app inteiro igual nos celulares de quem você chamar: receitas, nomes, categorias, notas, calendário, planejamento, lista de compras, metas e aparência. O que um mudar aparece no outro.</p>' +
     '<div class="btnrow"><button type="button" class="btn pri" data-a="syon">Ativar e gerar link</button></div>' +
     '<p class="hint">Recebeu um link ou código? Cole aqui:</p><input id="sycode" class="inp" type="text" placeholder="Link ou código da família" autocomplete="off"><div class="btnrow"><button type="button" class="btn" data-a="syjoin">Entrar na família</button></div></div>';
   const when = c.last ? new Date(c.last).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
-  return '<div class="card flat"><h3>Família conectada</h3><p class="hint">' + (SY.err ? esc(SY.err) : (SY.busy ? 'Sincronizando…' : (when ? 'Sincronizado às ' + when + '.' : 'Sincronizando…'))) + '</p>' +
+  return '<div class="card flat" id="sycard" data-j="' + j + '"><h3>Espelho da família ligado</h3><p class="hint">Tudo o que você muda aqui aparece nos outros celulares conectados, e o que eles mudam aparece aqui.</p><p class="hint">' + (SY.err ? esc(SY.err) : (SY.busy ? 'Sincronizando…' : (when ? 'Sincronizado às ' + when + '.' : 'Sincronizando…'))) + '</p>' +
     '<p class="hint">Código: <b>' + esc(c.fam) + '</b></p>' +
     '<div class="btnrow"><button type="button" class="btn pri" data-a="syshare">Enviar link</button><button type="button" class="btn" data-a="synow">Atualizar agora</button></div>' +
-    '<div class="btnrow"><button type="button" class="btn" data-a="syoff">Desligar neste celular</button></div></div>';
+    '<div class="btnrow"><button type="button" class="btn" data-a="syforce">Copiar este celular para todos</button><button type="button" class="btn" data-a="syoff">Desligar neste celular</button></div></div>';
 }
 const SYNC_ACT = {
-  syon() { const c = syncCfg(); c.fam = syncNewCode(); c.joined = 1; c.gone = {}; syncSaveCfg(c); renderOv(); syncNow().then(() => { renderOv(); ACT.syshare(); }); },
-  syjoin() { const code = syncCodeFrom(($('#sycode') || {}).value); if (!code) { toast('Código inválido. Cole o link inteiro que recebeu.'); return; } syncJoin(code); renderOv(); },
+  syon() { const c = syncCfg(); c.fam = syncNewCode(); c.ts = {}; c.init = 2; delete c.seen; c.dirty = 1; syncSaveCfg(c); syCardUI(); syListen(); syncNow().then(() => { syCardUI(); ACT.syshare(); }); },
+  syjoin() { const code = syncCodeFrom(($('#sycode') || {}).value); if (!code) { toast('Código inválido. Cole o link inteiro que recebeu.'); return; } syncJoin(code); syCardUI(); },
   syshare() {
-    const link = syncLink(), txt = 'Abra este link no celular para ver as pessoas e metas da família no app Receitas (ou cole o código ' + syncCfg().fam + ' em Metas › Membros): ';
+    const link = syncLink(), txt = 'Abra este link no celular para ter o app Receitas da família igual ao meu, com tudo sincronizado (ou cole o código ' + syncCfg().fam + ' em Metas › Membros ou em Configurações): ';
     if (navigator.share) navigator.share({ title: 'Receitas: família', text: txt, url: link }).catch(() => {});
     else if (navigator.clipboard) navigator.clipboard.writeText(txt + link).then(() => toast('Link copiado.')).catch(() => toast(link));
     else toast(link);
   },
-  synow() { syncSoon(0); toast('Atualizando…'); },
-  syoff() { setOv({ k: 'confirm', msg: 'Desligar a sincronização neste celular? As pessoas continuam aqui, mas param de atualizar com a família.', yes: 'syoff2', yesLabel: 'Desligar' }); },
-  syoff2() { const c = syncCfg(); delete c.fam; c.joined = 0; c.gone = {}; syncSaveCfg(c); setOv({ k: 'members' }); toast('Sincronização desligada neste celular.'); }
+  synow() { const c = syncCfg(); delete c.seen; syncSaveCfg(c); syncSoon(0); toast('Atualizando…'); },
+  syforce() { setOv({ k: 'confirm', msg: 'Copiar tudo deste celular para a família? Nos outros celulares, o que for diferente fica igual a este.', yes: 'syforce2', yesLabel: 'Copiar' }); },
+  syforce2() { const c = syncCfg(); c.force = 1; delete c.seen; syncSaveCfg(c); U.ov = null; renderOv(); syncNow().then(() => toast(SY.err ? SY.err : 'Pronto: a família agora está igual a este celular.')); },
+  syoff() { setOv({ k: 'confirm', msg: 'Desligar o espelho neste celular? Tudo continua aqui, mas para de atualizar com a família.', yes: 'syoff2', yesLabel: 'Desligar' }); },
+  syoff2() { const c = syncCfg(); delete c.fam; c.ts = {}; delete c.init; delete c.seen; delete c.dirty; syncSaveCfg(c); syListen(); U.ov = null; renderOv(); rerender(); toast('Espelho desligado neste celular.'); }
 };
 syncSnap();
 
@@ -2448,7 +2564,7 @@ function catSheetHTML(o) {
   }).join('');
   let h = '';
   if (r) {
-    h += '<p class="hint">Receita: <b>' + esc(r.title) + '</b>. Toque numa categoria para mudar. A troca vale só neste aparelho e vai junto no backup.</p>';
+    h += '<p class="hint">Receita: <b>' + esc(r.title) + '</b>. Toque numa categoria para mudar. A troca vai junto no backup e, com o Espelho ligado, para a família.</p>';
     const bc = baseCat(r);
     if (hasOwn(C.map, r.id) && bc && !ccmp(bc, cur === NOCAT ? '' : cur)) h += '<button type="button" class="btn sm" data-a="catorig">Voltar à categoria original: ' + esc(bc) + '</button>';
   } else h += '<p class="hint">Renomeie, apague ou mude a ordem das categorias. Para mudar a categoria de uma receita, abra a receita e toque no botão de categoria, no topo dela.</p>';
@@ -2917,7 +3033,7 @@ function renHTML(o) {
   const r = R(o.rid); if (!r) return '';
   const cur = r.family || r.title, orig = r._f0 != null ? r._f0 : r._t0;
   return sheet('Renomear receita', '<label class="lab" for="rnin">Nome da receita</label><input id="rnin" class="inp" type="text" maxlength="60" value="' + esc(cur) + '" autocomplete="off">' +
-    '<p class="hint">Vale neste aparelho e vai junto no backup. As variações continuam com os nomes delas.</p>' +
+    '<p class="hint">Vai junto no backup e, com o Espelho ligado, para a família. As variações continuam com os nomes delas.</p>' +
     '<div class="btnrow"><button type="button" class="btn pri" data-a="rrenok">Salvar nome</button>' + (rnData()[r.id] ? '<button type="button" class="btn" data-a="rrenorig">Voltar ao nome original: ' + esc(orig) + '</button>' : '') + '</div>');
 }
 function cleanNut(o) { const n = {}; CU_NUT.forEach(f => { const v = numQ((o || {})[f[0]]); if (isFinite(v)) n[f[0]] = v; }); return n; }
@@ -3078,6 +3194,7 @@ function pageConfig() {
     '<div class="card"><h3>Idioma</h3><p class="hint">Português. Inglês e espanhol ainda não estão disponíveis.</p></div>' +
     '<div class="card"><h3>Temperatura do forno</h3><div class="chips" role="radiogroup">' + rad('oven', 'C', '°C') + rad('oven', 'F', '°F') + '</div></div>' +
     '<div class="card"><h3>Na cozinha</h3>' + tog('wake', 'Manter a tela ligada na receita') + tog('sound', 'Som nos cronômetros') + tog('vib', 'Vibração nos cronômetros') + '</div>' +
+    syncCard().replace('card flat', 'card') +
     '<div class="card"><h3>Sobre</h3><p>Receitas, versão ' + VERSION + '</p><p class="hint">' + RECIPES.length + (RECIPES.length === 1 ? ' receita' : ' receitas') + ' · funciona sem internet depois da primeira abertura.</p><div class="btnrow"><button type="button" class="btn" data-a="upd">Verificar atualização</button></div></div>';
 }
 function pageHTML(p) {

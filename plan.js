@@ -9,6 +9,7 @@
   const REFL = { p: 'Preferível', a: 'Aceita', n: 'Não entra' };
   const PERL = { sem: 'Por semana', mes: 'Por mês', xm: 'A cada X meses' };
   const PM = () => window.PLAN_META || {};
+  /* 3.8 alimentos */ const alimIt = it => !!(it && (it.simple || (R(it.id) || {}).alim));
   const SIMPLE = () => window.PLAN_SIMPLE || [];
 
   /* ---- dados ---- */
@@ -102,7 +103,7 @@
     const lv = m.r[mi];
     let w = lv === 'p' ? 3 : lv === 'a' ? 1 : 0;
     if (!w) return 0;
-    if (it.simple) w *= 0.45;
+    if (it.simple || alimIt(it)) w *= 0.45; /*a38w*/
     const last = lastBefore(ctx.h, it.key, d), iv = intervalOf(m.freq);
     if (iv) {
       if (!last) w *= 2;
@@ -144,7 +145,7 @@
       if (fams.indexOf(famOf(it)) >= 0) return null;
       const m = metaOf(it), ro = rolesOf(m);
       if (slot === '*') { const w = weight(it, m, mi, d, ctx); return w > 0 ? { it, w } : null; }
-      if (slot === 'A') { if (it.simple || !ro.length) return null; const w = weight(it, m, mi, d, ctx); return w > 0 ? { it, w } : null; }
+      if (slot === 'A') { if (it.simple || alimIt(it) /*a38a*/ || !ro.length) return null; const w = weight(it, m, mi, d, ctx); return w > 0 ? { it, w } : null; }
       if (ro.indexOf(slot) < 0 || (m.p || '').indexOf('X') >= 0) return null;
       let w = weight(it, m, mi, d, ctx); if (!w) return null;
       if (ro.some(c => c !== slot && cov[c])) { if (slot === 'G') return null; w *= 0.3; }
@@ -257,6 +258,8 @@
     keys.forEach((k, i) => {
       const it = byKey(k), n = nutOf(k); if (!it || !(n.kcal > 0)) return;
       /* 3.7.2: quantidade padrão salva na Sugestão da receita (g servidos à família) */
+      const aq = window.alimQty && alimQty(k, mi); /*a38q*/
+      if (aq && aq.g > 0) { const g0 = aq.g * (aq.n > 0 ? G.n / aq.n : 1); NK.forEach(x => { out[x] += n[x] * g0 / 100; }); return; }
       if (qd[k] && qd[k].g > 0) { const g0 = qd[k].g * (qd[k].n > 0 ? G.n / qd[k].n : 1); NK.forEach(x => { out[x] += n[x] * g0 / 100; }); return; }
       let g = T * wts[i] / tw / n.kcal * 100;
       const cap = (it.simple ? (SIMPLE_MAX[it.simple.id] || 150) : 450) * G.n; if (g > cap) g = cap;
@@ -469,6 +472,7 @@
       const mt = metaOf(it), ro = rolesOf(mt);
       if (f.length && !f.some(c => ro.indexOf(c) >= 0)) return null;
       if (q && norm(it.label).indexOf(q) < 0) return null;
+      const kd = o.kd == null ? 'r' : o.kd; if (kd && (kd === 'a') !== alimIt(it)) return null; /*a38k*/
       return { it, mt, ro, w: weight(it, mt, mi, pd.date, ctx) };
     }).filter(Boolean).sort((a, b) => (b.w > 0) - (a.w > 0) || b.w - a.w || a.it.label.localeCompare(b.it.label, 'pt-BR'));
     if (!list.length) return '<p class="empty">Nada encontrado' + (q ? ' para “' + esc(o.q) + '”' : '') + '. Tente Todas ou outra palavra.</p>';
@@ -481,6 +485,7 @@
     if (chips) { const sb = $('#layer .sb'), y = sb ? sb.scrollTop : 0, q = $('#ppq'), had = q && document.activeElement === q; renderOv(); const s2 = $('#layer .sb'); if (s2) s2.scrollTop = y; if (had && $('#ppq')) $('#ppq').focus(); return; }
     l.innerHTML = ppListHTML(U.ov);
   }
+  ACT.ppk = function (b) { U.ov.kd = b.dataset.v; ppRefresh(true); }; /*a38t*/
   INP.ppq = function (t) { U.ov.q = t.value; ppRefresh(false); };
 
   /* ---- folhas (overlays) novas ---- */
@@ -493,8 +498,9 @@
       const fchip = (v, l) => '<button type="button" class="chip' + ((v ? f.indexOf(v) >= 0 : !f.length) ? ' on' : '') + '" data-a="ppf" data-v="' + v + '">' + (v ? slotTag(v) + ' ' : '') + l + '</button>';
       const what = x.extra ? 'Mais um item' : x.a ? 'Prato principal' : mi === 3 ? 'Lanche' : SLOTN[x.slot] || 'Item';
       return sheet(what + ' · ' + MSH[mi] + ' · ' + dlong(pd.date),
+        '<div class="chips ppkind">' + [['r', 'Receita'], ['a', 'Alimento'], ['', 'Tudo']].map(z => '<button type="button" class="chip' + ((o.kd == null ? 'r' : o.kd) === z[0] ? ' on' : '') + '" data-a="ppk" data-v="' + z[0] + '">' + z[1] + '</button>').join('') + '</div>' /*a38c*/ +
         '<div class="chips ppf">' + fchip('', 'Todas') + ['P', 'C', 'G', 'L', 'V'].map(c => fchip(c, SLOTN[c])).join('') + '</div>' +
-        '<div class="ppsearch">' + ic('search', 'sm') + '<input id="ppq" class="inp" type="search" data-i="ppq" placeholder="Buscar receita ou item" value="' + esc(o.q || '') + '" autocomplete="off"></div>' +
+        '<div class="ppsearch">' + ic('search', 'sm') + '<input id="ppq" class="inp" type="search" data-i="ppq" placeholder="Buscar receita ou alimento" value="' + esc(o.q || '') + '" autocomplete="off"></div>' +
         '<p class="hint">Marque um ou mais papéis, ou Todas. As receitas marcadas como preferível ou aceita para ' + MSH[mi] + ' vêm primeiro; as outras aparecem no fim.</p>' +
         '<div class="stack" id="pplist">' + ppListHTML(o) + '</div>' +
         '<div class="btnrow">' + (x.extra ? '<button type="button" class="btn" data-a="ppnone">Tirar esta linha</button>'
@@ -767,7 +773,7 @@
       '<div class="btnrow"><button type="button" class="btn" data-a="shcopy">Copiar lista</button><button type="button" class="btn" data-a="shclear">Desmarcar tudo</button></div>';
     /* preços */
     const pr = S2.P, locs = Array.from(new Set(pr.map(x => x.local))), up = P.prices, rem = parsePrices(REMOTE || '', 'site').length;
-    h += '<div class="card"><h3>Preços</h3><p class="hint">Arquivo <b>precos.csv</b> na pasta do app no GitHub (colunas item, local, embalagem, unidade, preco_rm, data), ou envie um arquivo aqui. O enviado vale por cima do do GitHub neste aparelho.</p>' +
+    h += '<div class="card"><h3>Preços</h3><p class="hint">Arquivo <b>precos.csv</b> na pasta do app no GitHub (colunas item, local, embalagem, unidade, preco_rm, data), ou envie um arquivo aqui. O enviado vale por cima do do GitHub (e vai para a família pelo Espelho).</p>' +
       '<p>' + (pr.length ? pr.length + ' preços em ' + locs.length + (locs.length === 1 ? ' local' : ' locais') + ': ' + esc(locs.join(', ')) : 'Nenhum preço carregado.') + '</p>' +
       '<p class="hint">GitHub: ' + (REMOTE === null ? 'carregando…' : rem ? rem + ' linhas' : 'sem precos.csv') + ' · Enviado no app: ' + (up ? parsePrices(up.txt, 'app').length + ' linhas (' + esc(up.name || '') + ', ' + dmy(up.at) + ')' : 'nenhum') + '</p>' +
       '<div class="btnrow"><label class="btn">' + ic('up', 'sm') + ' Enviar precos.csv<input type="file" accept=".csv,text/csv,text/plain" data-i="shprices" hidden></label>' + (up ? '<button type="button" class="btn" data-a="shpdel">Usar só o do GitHub</button>' : '') + '</div>' +
