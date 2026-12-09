@@ -10,7 +10,7 @@
   const SELK = 'rcp.pessoa';
   const MSHORT = { 'Café da manhã': 'Café da manhã', 'Almoço': 'Almoço', 'Janta': 'Janta', 'Lanches/Outros': 'Lanches/Outros' };
   const MICON = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F99468', 'Lanches/Outros': '#9B5FC0' };
-  const CP = '#c2410c', CC = '#c99a12', CG = '#6b46c1';
+  const CP = '#c2410c', CC = '#3fa9cf', CG = '#c99a12';
   const pct = (a, b) => (b > 0 ? a / b * 100 : 0);
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   Object.assign(IC, {
@@ -176,10 +176,11 @@
     if (!list.length) { toast('Deixe pelo menos uma refeição.'); return; }
     const c = MC(); c.days = c.days || {};
     const n = o.scope === 'dia' ? 1 : o.scope === '5' ? 5 : o.scope === '7' ? 7 : 0;
-    if (n) for (let i = 0; i < n; i++) c.days[addDays(U.sel, i)] = list.map(x => Object.assign({}, x));
-    else { c.perm = list; Object.keys(c.days).forEach(d => { if (d >= U.sel) delete c.days[d]; }); }
+    const d0 = o.d || U.sel;
+    if (n) for (let i = 0; i < n; i++) c.days[addDays(d0, i)] = list.map(x => Object.assign({}, x));
+    else { c.perm = list; Object.keys(c.days).forEach(d => { if (d >= d0) delete c.days[d]; }); }
     save(); U.ov = null; rerender();
-    try { v40Act('Refeições editadas (' + (n ? (n === 1 ? 'só ' + dlong(U.sel) : 'próximos ' + n + ' dias') : 'sempre') + ')'); } catch (e) {}
+    try { v40Act('Refeições editadas (' + (n ? (n === 1 ? 'só ' + dlong(d0) : 'próximos ' + n + ' dias') : 'sempre') + ')'); } catch (e) {}
     toast('Refeições salvas.');
   };
 
@@ -211,7 +212,7 @@
     if (b.peso > 0) return { v: 22 * b.peso, how: 'estimada pelo peso' };
     return null;
   }
-  const SLEEPF = 0.95, RESTF = 1.1;
+  const SLEEPF = 0.95, RESTF = 1.35; /* v41: acordado sem exercício = atividades leves da casa (1,35 × basal) */
   function exKcal(p, d, t, min, km) {
     const bm = bmrOf(p, d); if (!bm || !(min > 0)) return 0;
     const met = t.vel ? metVel(t.vel, km > 0 ? km / (min / 60) : 0) : (Number(t.met) || 3);
@@ -242,7 +243,7 @@
       '<div class="dit"><div class="dit1"><b>Dormindo</b><span class="dik">' + nf0.format(bu.slK) + '</span></div><div class="dit2"><label class="dgin"><input type="number" inputmode="decimal" min="0" max="24" step="0.25" value="' + (Math.round(bu.sl / 60 * 100) / 100) + '" data-i="exsleep" aria-label="Horas de sono"><span>h</span></label><small>de sono</small></div></div>' +
       '<div class="dit"><div class="dit1"><b>Descansando e rotina leve</b><span class="dik">' + nf0.format(bu.restK) + '</span></div><div class="dit2"><small>' + hm(bu.rest) + ' (o resto do dia)</small></div></div></section>';
     h += '<div class="btnrow"><button type="button" class="btn pri" data-a="exsave">' + ic('check', 'sm') + ' Salvar o dia</button><button type="button" class="btn" data-a="exdef">Usar este sono como padrão</button><button type="button" class="btn" data-a="extpl">Modelos de exercício</button></div>';
-    h += '<p class="hint">' + (bm ? 'Taxa metabólica basal de ' + esc(p.name) + ': <b>' + nf0.format(bm.v) + ' kcal/dia</b>, ' + bm.how + '. ' : '') + 'Exercício = MET da atividade × taxa basal por hora × horas (MET do Compêndio de Atividades Físicas; caminhada, corrida e bicicleta pela velocidade). Sono conta 0,95 e o resto do dia 1,1 da taxa basal. As 24 horas somam o gasto do dia.</p>';
+    h += '<p class="hint">' + (bm ? 'Taxa metabólica basal de ' + esc(p.name) + ': <b>' + nf0.format(bm.v) + ' kcal/dia</b>, ' + bm.how + '. ' : '') + 'Exercício = MET da atividade × taxa basal por hora × horas (MET do Compêndio de Atividades Físicas; caminhada, corrida e bicicleta pela velocidade). Sono conta 0,95 e o resto do dia 1,35 da taxa basal (acordado, atividades leves da casa). As 24 horas somam o gasto do dia.</p>';
     return h;
   }
   INP.exsleep = function (t) { const p = selP(); if (!p) return; const v = parseFloat(String(t.value).replace(',', '.')); if (!(v >= 0 && v <= 24)) return; exData(p, U.exd).sleep = Math.round(v * 60); save(); };
@@ -341,8 +342,7 @@
     if (p === 'config') {
       const sp = selP();
       return '<button type="button" class="back" data-a="back">← Início</button>' +
-        '<section class="card"><h3>Dados</h3><div class="btnrow"><button type="button" class="btn" data-a="hgo" data-t="page" data-p="backup">' + ic('save', 'sm') + ' Fazer backup</button><button type="button" class="btn" data-a="hgo" data-t="page" data-p="restaurar">' + ic('up', 'sm') + ' Restaurar backup</button></div>' +
-        '<div class="btnrow"><button type="button" class="btn" data-a="biogo">' + ic('file', 'sm') + ' Bioimpedância' + (sp ? ' de ' + esc(sp.name) : '') + ' (PDF ou foto)</button></div></section>' + pageConfig();
+        '<section class="card"><h3>Dados</h3><div class="btnrow"><button type="button" class="btn" data-a="hgo" data-t="page" data-p="backup">' + ic('save', 'sm') + ' Fazer backup</button><button type="button" class="btn" data-a="hgo" data-t="page" data-p="restaurar">' + ic('up', 'sm') + ' Restaurar backup</button></div></section>' + pageConfig();
     }
     return _ph(p);
   };
@@ -360,7 +360,7 @@
         '<button type="button" class="iconb sm" data-a="memv" data-v="' + i + '" data-d="-1" aria-label="Subir"' + (i ? '' : ' disabled') + '>' + ic('chevu', 'sm') + '</button><button type="button" class="iconb sm" data-a="memv" data-v="' + i + '" data-d="1" aria-label="Descer"' + (i < o.list.length - 1 ? '' : ' disabled') + '>' + ic('down', 'sm') + '</button>' +
         '<button type="button" class="iconb sm" data-a="medel" data-v="' + i + '" aria-label="Apagar">' + ic('trash', 'sm') + '</button></div>').join('') + '</div>' +
         '<div class="btnrow"><button type="button" class="btn sm" data-a="meadd">' + ic('plus', 'sm') + ' Nova refeição</button><button type="button" class="btn sm" data-a="mereset">Voltar às 4 de sempre</button></div>' +
-        '<h4>Vale para</h4><div class="chips">' + sc('dia', 'Só ' + dlong(U.sel)) + sc('5', 'Próximos 5 dias') + sc('7', 'Próximos 7 dias') + sc('perm', 'Sempre (a partir deste dia)') + '</div>' +
+        '<h4>Vale para</h4><div class="chips">' + sc('dia', 'Só ' + dlong(o.d || U.sel)) + sc('5', '5 dias a partir daí') + sc('7', '7 dias a partir daí') + sc('perm', 'Sempre (a partir deste dia)') + '</div>' +
         '<p class="hint">Café da manhã, Almoço, Janta e Lanches recebem o que foi salvo no calendário e na Projeção, mesmo renomeadas. Refeição nova serve para registrar o que cada um comeu (ex.: Pré-treino, Ceia).</p>' +
         '<div class="btnrow"><button type="button" class="btn pri" data-a="mesave">Salvar</button><button type="button" class="btn" data-a="ovx">Cancelar</button></div>');
     }

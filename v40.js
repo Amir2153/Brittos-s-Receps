@@ -6,7 +6,7 @@
 (function () {
   const PA = () => window.PLAN_API || null;
   const MSH = ['Café', 'Almoço', 'Janta', 'Lanche'];
-  const CP = '#c2410c', CC = '#c99a12', CG = '#6b46c1'; /* proteína, carboidrato, gordura (validado para daltonismo, sempre com rótulo) */
+  const CP = '#c2410c', CC = '#3fa9cf', CG = '#c99a12'; /* proteína, carboidrato, gordura (validado para daltonismo, sempre com rótulo) */
   Object.assign(IC, {
     reg: '<rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V2.5h6V4M8.5 12.5l2.2 2.2 4.8-4.8M8.5 18h7"/>',
     pie: '<path d="M12 3v9h9A9 9 0 1 1 12 3z"/><path d="M15 2.6A9 9 0 0 1 21.4 9H15z"/>',
@@ -58,6 +58,8 @@
     if (t === 'members') { nav({ page: 'metas', rid: null, alvo: null }, true); setOv({ k: 'members' }); return; }
     if (t === 'reg') return ACT.alvo();
     if (t === 'bio') return ACT.biogo();
+    if (t === 'shop') { U.shopMode = 'list'; const P = PA() && PA().PD(); if (P) P.cfg.shopView = 'item'; return nav({ tab: 'inicio', page: 'compras', rid: null, alvo: null }, true); }
+    if (t === 'pantry') { U.shopMode = 'pantry'; return nav({ tab: 'inicio', page: 'compras', rid: null, alvo: null }, true); }
   };
 
   /* metas: guarda quando mudaram (para o lembrete do Início) */
@@ -266,20 +268,51 @@
     const bk = D.bk && (fromIso(todayIso()) - fromIso(D.bk)) / 864e5 <= 30;
     return [
       { ok: !!ppl.length, l: 'Família cadastrada', s: ppl.length ? ppl.map(p => p.name).join(', ') : 'Ninguém ainda', go: 'data-t="members"' },
-      { ok: !!goalsOk, l: 'Metas de P, C e G', s: goalsOk ? 'Preenchidas e batendo com as calorias' : 'Falta preencher ou não fecham com as calorias', go: 'data-t="metas"' },
-      { ok: !!sy, l: 'Espelho da família', s: sy ? 'Ligado: os celulares ficam iguais' : 'Desligado', go: 'data-t="page" data-p="config"' },
+      goalItem(ppl),
+      { ok: !!sy, l: 'Configurações gerais', s: 'Backup, tema, idioma, Espelho da família (' + (sy ? 'ligado' : 'desligado') + ')', go: 'data-t="page" data-p="config"' },
       { ok: ppl.length > 0 && ppl.every(p => (p.bio || []).length), l: 'Bioimpedância', s: ppl.filter(p => (p.bio || []).length).length ? 'Com medida: ' + ppl.filter(p => (p.bio || []).length).map(p => p.name).join(', ') : 'Nenhuma medida (exercícios precisam dela)', go: 'data-t="bio"' },
       { ok: prices, l: 'Preços (precos.csv)', s: prices ? 'Enviados no app' : 'Sem arquivo enviado no app', go: 'data-t="page" data-p="compras"' },
-      { ok: qn >= 5, l: 'Quantidades padrão', s: qn + (qn === 1 ? ' receita com Sugestão salva' : ' receitas com Sugestão salva'), go: 'data-t="tab" data-v="receitas" data-k="r"' },
       { ok: mn >= 5, l: 'Planejamento das receitas', s: mn + ' ajustadas por você (fim de cada cartão)', go: 'data-t="tab" data-v="receitas" data-k="r"' },
       { ok: !!bk, l: 'Backup recente', s: D.bk ? 'Último: ' + dlong(D.bk) : 'Nunca feito neste app', go: 'data-t="page" data-p="backup"' }
     ];
   }
+  /* v41: diz qual é o problema das metas (falta preencher / não fecham com as calorias / bioimpedância nova) */
+  function goalItem(ppl) {
+    const lb = p => ((p.bio || []).map(x => x.d).sort().pop() || '');
+    const miss = ppl.filter(p => !(p.goal && p.goal.kcal > 0 && p.goal.prot > 0 && p.goal.carb > 0 && p.goal.fat > 0));
+    const off = ppl.filter(p => miss.indexOf(p) < 0 && Math.abs((p.goal.prot * 4 + p.goal.carb * 4 + p.goal.fat * 9) - p.goal.kcal) / p.goal.kcal > 0.15);
+    const nb = ppl.filter(p => lb(p) && lb(p) > (p.gAt || ''));
+    const nm = l => l.map(p => p.name).join(', ');
+    let s2 = 'Preenchidas e batendo com as calorias';
+    if (miss.length) s2 = 'Falta preencher: ' + nm(miss);
+    else if (off.length) s2 = 'Não fecham com as calorias: ' + off.map(p => p.name + ' (' + Math.round(p.goal.prot * 4 + p.goal.carb * 4 + p.goal.fat * 9) + ' kcal nas macros, meta ' + Math.round(p.goal.kcal) + ')').join('; ');
+    else if (nb.length) s2 = 'Bioimpedância nova de ' + nm(nb) + ': revise se precisar';
+    return { ok: !!ppl.length && !miss.length && !off.length && !nb.length, q: !miss.length && !off.length && nb.length > 0, l: 'Metas de macronutrientes (proteína, carboidrato, gordura)', s: s2, go: 'data-t="metas"' };
+  }
+  function wkLabel(s) { const e = addDays(s, 6), a = fromIso(s), b = fromIso(e); return a.getMonth() === b.getMonth() ? a.getDate() + ' a ' + dmy(e) : dmy(s) + ' a ' + dmy(e); }
+  function waterWeek() {
+    const ps = (D.people || []); if (!ps.length || !window.logOf) return null; const t = todayIso(), ws = addDays(t, -fromIso(t).getDay()); let v = 0, g = 0, any = false;
+    for (let d = ws; d <= t; d = addDays(d, 1)) ps.forEach(p => { const L = logOf(p.id, d); if (L && L.water) { any = true; v += L.water; } g += (p.goal && p.goal.agua) || 2000; });
+    return any ? { v, g } : null;
+  }
+  ACT.hcfg = function () { const e = $('#hcfg'); if (e) e.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+  ACT.hshop = function (b) { U.homeShop = b.dataset.v; rerender(); };
+  ACT.hweek = function (b) {
+    const s = b.dataset.s, t = todayIso(), A = PA(); let st = s < t ? t : s; const end = addDays(s, 6);
+    const mf = d => (window.mealsFor ? mealsFor(d).map(m => m.id) : MEALS);
+    while (st <= end && mf(st).every(k => calOf(st).some(e => e.k === k))) st = addDays(st, 1);
+    if (st > end) { toast('Essa semana já está toda planejada.'); return; }
+    if (window.PROJ_GO) PROJ_GO(st, Math.round((fromIso(end) - fromIso(st)) / 864e5) + 1);
+    nav({ tab: 'calendario', cal: 'projecao', page: null, rid: null, alvo: null }, true);
+    toast('Projeção de ' + dlong(st) + ' a ' + dlong(end) + ': confira e salve.');
+  };
+  ACT.hcons = function (b) { U.cons = { k: b.dataset.k, v: (U.cons && U.cons.v) || 'item', who: (U.cons && U.cons.who) || 'p' }; nav({ tab: 'inicio', page: 'consumo', rid: null, alvo: null }, true); };
   function planGaps() {
     const P = (PA() && PA().PD()) || { cfg: { meals: [0, 1, 2] } }, ms = ((P.cfg && P.cfg.meals) || [0, 1, 2]).slice().sort(), t = todayIso();
     const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(t, i), es = calOf(d); return { d, cells: ms.map(mi => es.some(e => e.k === MEALS[mi])) }; });
     const ws = PA() ? PA().weekStart(t) : t;
-    const weeks = [0, 1, 2, 3].map(w => { const s = addDays(ws, w * 7); let f = 0, n = 0; for (let i = 0; i < 7; i++) { const d = addDays(s, i); if (d < t) continue; const es = calOf(d); ms.forEach(mi => { n++; if (es.some(e => e.k === MEALS[mi])) f++; }); } return { s, f, n }; });
+    const mf = d => (window.mealsFor ? mealsFor(d).map(m => m.id) : MEALS);
+    const weeks = [0, 1, 2, 3].map(w => { const s = addDays(ws, w * 7); let f = 0, n = 0; for (let i = 0; i < 7; i++) { const d = addDays(s, i); const es = calOf(d); mf(d).forEach(k => { n++; if (es.some(e => e.k === k)) f++; }); } return { s, f, n }; });
     return { ms, days, weeks };
   }
   function weekBalance() {
@@ -304,8 +337,7 @@
     const low = shop ? shop.items.filter(a => a.falta > 1e-6).sort((a, b) => (a.have > 0) - (b.have > 0) || b.falta / (b.v || 1) - a.falta / (a.v || 1)) : [];
     let h = '<div class="dash">';
     const sp = window.selP && selP(), ti = sp && window.dayIn ? dayIn(sp, todayIso()) : null, kg = sp ? sp.goal.kcal || 0 : 0;
-    h += '<div class="rings">' + (sp ? '<button type="button" class="ringb" data-a="hgo" data-t="reg">' + ring(pct(ti.kcal, kg), pct(ti.kcal, kg) > 110 ? 'var(--crit)' : 'var(--accent)', nf0.format(ti.kcal), esc(sp.name) + ' hoje, de ' + nf0.format(kg) + ' kcal') + '</button>' : ring(pct(todayF, todayCells.length), 'var(--accent)', todayF + '/' + todayCells.length, 'refeições de hoje')) + ring(pct(wkF, wkN), 'var(--accent)', nf0.format(pct(wkF, wkN)) + '%', 'próximos 7 dias') +
-      ring(pct(okN, st.length), okN === st.length ? 'var(--good)' : 'var(--warn)', okN + '/' + st.length, 'configuração') + ring(low.length ? 100 : 0, low.length ? 'var(--crit)' : 'var(--good)', String(low.length), low.length === 1 ? 'item para comprar' : 'itens para comprar') + '</div>';
+    h += '<div class="rings">' + (sp ? '<button type="button" class="ringb" data-a="hgo" data-t="reg">' + ring(pct(ti.kcal, kg), pct(ti.kcal, kg) > 110 ? 'var(--crit)' : 'var(--accent)', nf0.format(ti.kcal), esc(sp.name) + ' hoje, de ' + nf0.format(kg) + ' kcal') + '</button>' : ring(pct(todayF, todayCells.length), 'var(--accent)', todayF + '/' + todayCells.length, 'refeições de hoje')) + '<button type="button" class="ringb" data-a="hgo" data-t="cal" data-v="projecao" aria-label="Abrir a Projeção">' + ring(pct(wkF, wkN), 'var(--accent)', nf0.format(pct(wkF, wkN)) + '%', 'próximos 7 dias') + '</button>' + '<button type="button" class="ringb" data-a="hcfg" aria-label="Ir para a configuração">' + ring(pct(okN, st.length), okN === st.length ? 'var(--good)' : 'var(--warn)', okN + '/' + st.length, 'configuração') + '</button><button type="button" class="ringb" data-a="hgo" data-t="shop" aria-label="Abrir a lista de compras por item">' + ring(low.length ? 100 : 0, low.length ? 'var(--crit)' : 'var(--good)', String(low.length), low.length === 1 ? 'item para comprar' : 'itens para comprar') + '</button></div>';
 
     /* avisos de planejamento */
     const cell = (ok, d, mi) => '<button type="button" class="hc' + (ok ? ' on' : '') + '" data-a="hgo" data-t="cal" data-v="' + (ok ? 'registro' : 'projecao') + '" data-d="' + d + '" title="' + esc(dlong(d) + ' · ' + MSH[mi] + (ok ? ': planejada' : ': sem refeição')) + '" aria-label="' + esc(dlong(d) + ', ' + MSH[mi] + (ok ? ', planejada' : ', sem refeição')) + '"></button>';
@@ -314,34 +346,40 @@
       '<div class="hgrid" style="grid-template-columns:auto repeat(' + gp.days.length + ',1fr)"><span></span>' + gp.days.map(x => '<span class="hd">' + DSEM[fromIso(x.d).getDay()].slice(0, 3) + '<small>' + x.d.slice(8) + '</small></span>').join('') +
       gp.ms.map((mi, k) => '<span class="hm">' + MSH[mi] + '</span>' + gp.days.map(x => cell(x.cells[k], x.d, mi)).join('')).join('') + '</div>' +
       '<p class="hint"><i class="lgd on"></i> planejada <i class="lgd"></i> sem refeição. Toque num quadrado vazio para abrir a Projeção.</p>' +
-      '<h4 class="dh4">Próximas semanas</h4>' + hbars(gp.weeks.map((w, i) => ({ l: i === 0 ? 'Esta semana' : 'Semana de ' + dmy(w.s), v: pct(w.f, w.n), t: w.f + ' de ' + w.n, c: w.f >= w.n ? 'var(--good)' : w.f ? 'var(--accent)' : 'var(--crit)', a: 'data-a="hgo" data-t="cal" data-v="projecao"' })), { max: 100 }) +
+      '<h4 class="dh4">Próximas semanas</h4>' + hbars(gp.weeks.map((w, i) => ({ l: 'Semana de ' + wkLabel(w.s) + (i === 0 ? ' (esta)' : ''), v: pct(w.f, w.n), t: w.f + ' de ' + w.n + ' refeições', c: w.f >= w.n ? 'var(--good)' : w.f ? 'var(--accent)' : 'var(--crit)', a: 'data-a="hweek" data-hweek="1" data-s="' + w.s + '" role="button" tabindex="0"' })), { max: 100, num: true }) + '<p class="hint">Toque numa semana para abrir a Projeção já nos dias que faltam dela.</p>' +
       '<div class="btnrow"><button type="button" class="btn sm pri" data-a="hgo" data-t="cal" data-v="projecao">Abrir Projeção</button></div></section>';
 
     /* metas e equilíbrio da semana */
     const wb = weekBalance(), hd = A && A.famGoal() ? A.famGoal().hard : '';
     h += '<section class="card dc"><div class="dch">' + ic('target', 'sm') + '<h3>Equilíbrio da semana</h3><span class="bdg">desde domingo</span></div>';
     if (wb && wb.nd) {
-      h += hbars([['prot', 'Proteína', CP], ['carb', 'Carboidrato', CC], ['fat', 'Gordura', CG], ['kcal', 'Calorias', 'var(--muted)']].map(z => ({ l: z[1], v: pct(wb.acc[z[0]], wb.tgt[z[0]]), t: nf0.format(pct(wb.acc[z[0]], wb.tgt[z[0]])) + '%', c: z[2] })), { max: 150, goal: 100 }) +
+      const wa = waterWeek();
+      h += hbars([['prot', 'Proteína', CP], ['carb', 'Carboidrato', CC], ['fat', 'Gordura', CG], ['kcal', 'Calorias', 'var(--muted)']].map(z => ({ l: z[1], v: pct(wb.acc[z[0]], wb.tgt[z[0]]), t: nf0.format(pct(wb.acc[z[0]], wb.tgt[z[0]])) + '%', c: z[2], a: 'data-a="hcons" data-k="' + z[0] + '" role="button" tabindex="0"' }))
+        .concat(wa ? [{ l: 'Água', v: pct(wa.v, wa.g), t: nf0.format(pct(wa.v, wa.g)) + '%', c: '#3182ce', a: 'data-a="hcons" data-k="agua" role="button" tabindex="0"' }] : []), { max: 150, goal: 100 }) +
+        '<p class="hint">Toque numa barra para ver o que foi comido (por alimento ou por dia).</p>' +
         '<p class="hint">% do que já devia ter sido comido pela família nos ' + wb.nd + (wb.nd === 1 ? ' dia' : ' dias') + ' com registro ou plano. A linha marca 100%.' + (hd ? ' A sugestão mira as proporções de <b>' + esc(hd) + '</b>, que tem a meta mais difícil.' : '') + '</p>';
     } else h += '<p class="empty">' + (D.people && D.people.length ? 'Nada registrado ou planejado nesta semana ainda.' : 'Cadastre a família e as metas para ver o equilíbrio.') + '</p>';
-    const old = (D.people || []).filter(p => !p.gAt || (fromIso(todayIso()) - fromIso(p.gAt)) / 864e5 > 30);
-    if (old.length) h += '<div class="alert">' + ic('bell', 'sm') + '<span><b>Atualize as metas</b> de ' + esc(old.map(p => p.name).join(', ')) + (old.some(p => p.gAt) ? ' (mais de 30 dias)' : ' (sem data de atualização)') + '. Peso e rotina mudam; as metas guiam a Projeção.</span><button type="button" class="btn sm" data-a="hgo" data-t="metas">Metas</button></div>';
+    const sun = addDays(todayIso(), -fromIso(todayIso()).getDay()), lastBio = p => ((p.bio || []).map(x => x.d).sort().pop() || '');
+    const old = (D.people || []).filter(p => !p.gAt || p.gAt < sun || lastBio(p) > p.gAt);
+    if (old.length) h += '<div class="alert">' + ic('bell', 'sm') + '<span><b>Domingo é dia de bioimpedância e metas.</b> Suba a bioimpedância e revise as metas de ' + esc(old.map(p => p.name).join(', ')) + (old.some(p => lastBio(p) > (p.gAt || '')) ? ' (tem bioimpedância nova)' : ' (não revisadas desde domingo)') + '.</span><button type="button" class="btn sm" data-a="hgo" data-t="metas">Metas</button></div>';
     h += '</section>';
 
     /* compras */
-    h += '<section class="card dc"><div class="dch">' + ic('cart', 'sm') + '<h3>Compras</h3>' + (low.length ? '<span class="bdg crit">' + low.length + ' em falta</span>' : '<span class="bdg ok">Estoque ok</span>') + '</div>';
-    if (!shop || !shop.n) h += '<p class="empty">Nenhuma refeição salva nos próximos 7 dias. Salve a Projeção para a lista sair sozinha.</p>';
+    const hp = U.homeShop === 'pantry', pl = hp && A && A.pantryList ? A.pantryList() : [];
+    h += '<section class="card dc"><div class="dch">' + ic('cart', 'sm') + '<div class="seg mini hsh"><button type="button" data-a="hshop" data-v="list" aria-pressed="' + !hp + '">Compras</button><button type="button" data-a="hshop" data-v="pantry" aria-pressed="' + hp + '">Despensa</button></div>' + (hp ? '<span class="bdg">' + pl.length + ' itens</span>' : low.length ? '<span class="bdg crit">' + low.length + ' em falta</span>' : '<span class="bdg ok">Estoque ok</span>') + '</div>';
+    if (hp) h += pl.length ? '<div class="stk">' + pl.slice(0, 8).map(a => '<div class="sk"><div class="skt"><b>' + esc(a.n) + '</b><span>' + esc(A.qfmt(a.have, a.u)) + (a.est ? ' ~' : '') + '</span></div></div>').join('') + '</div>' + (pl.length > 8 ? '<p class="hint">e mais ' + (pl.length - 8) + '.</p>' : '') : '<p class="empty">Nada na Despensa ainda. Suba o arquivo de compras.</p>';
+    else if (!shop || !shop.n) h += '<p class="empty">Nenhuma refeição salva nos próximos 7 dias. Salve a Projeção para a lista sair sozinha.</p>';
     else if (!low.length) h += '<p class="hint">Tudo que as refeições dos próximos 7 dias pedem está em casa.</p>';
     else {
       h += '<div class="stk">' + low.slice(0, 6).map(a => { const p2 = pct(a.have, a.v); const qf = (v, u) => (u === 'g' && v >= 1000 ? nf1.format(v / 1000) + ' kg' : u === 'ml' && v >= 1000 ? nf1.format(v / 1000) + ' l' : nf0.format(Math.round(v)) + ' ' + (u === 'un' ? 'un.' : u));
         return '<div class="sk"><div class="skt"><b>' + esc(a.n) + '</b><span>falta ' + esc(qf(a.falta, a.u)) + '</span></div><div class="pbar' + (a.have ? '' : ' bad') + '"><i style="width:' + clamp(p2, 0, 100) + '%"></i></div><small>tem ' + esc(qf(a.have, a.u)) + ' de ' + esc(qf(a.v, a.u)) + '</small></div>'; }).join('') + '</div>' +
         (low.length > 6 ? '<p class="hint">e mais ' + (low.length - 6) + '.</p>' : '');
     }
-    h += '<div class="btnrow"><button type="button" class="btn sm pri" data-a="hgo" data-t="page" data-p="compras">' + ic('cart', 'sm') + ' Lista de compras</button></div></section>';
+    h += '<div class="btnrow">' + (hp ? '<button type="button" class="btn sm pri" data-a="hgo" data-t="pantry">' + ic('home', 'sm') + ' Abrir a Despensa</button>' : '<button type="button" class="btn sm pri" data-a="hgo" data-t="shop">' + ic('cart', 'sm') + ' Lista de compras</button>') + '</div></section>';
 
     /* configuração */
-    h += '<section class="card dc"><div class="dch">' + ic('gear', 'sm') + '<h3>Configuração</h3><span class="bdg' + (okN === st.length ? ' ok' : ' warn') + '">' + okN + ' de ' + st.length + '</span></div><div class="cfl">' +
-      st.map(x => '<button type="button" class="cfr' + (x.ok ? ' ok' : '') + '" data-a="hgo" ' + x.go + '><span class="cfi">' + (x.ok ? ic('check', 'sm') : '!') + '</span><span><b>' + esc(x.l) + '</b><small>' + esc(x.s) + '</small></span>' + ic('right', 'sm') + '</button>').join('') + '</div></section>';
+    h += '<section class="card dc" id="hcfg"><div class="dch">' + ic('gear', 'sm') + '<h3>Configuração</h3><span class="bdg' + (okN === st.length ? ' ok' : ' warn') + '">' + okN + ' de ' + st.length + '</span></div><div class="cfl">' +
+      st.map(x => '<button type="button" class="cfr' + (x.ok ? ' ok' : x.q ? ' q' : '') + '" data-a="hgo" ' + x.go + '><span class="cfi">' + (x.ok ? ic('check', 'sm') : x.q ? '?' : '!') + '</span><span><b>' + esc(x.l) + '</b><small>' + esc(x.s) + '</small></span>' + ic('right', 'sm') + '</button>').join('') + '</div></section>';
 
     /* últimas atualizações */
     const act = Array.isArray(D.act) ? D.act.slice(0, 6) : [];
@@ -354,7 +392,6 @@
     h += '<div class="hsg">' + sc('compras', 'cart', 'Lista de compras') + sc('conversor', 'ruler', 'Conversões de medidas') + sc('notas', 'note', 'Notas e substituições') + '</div>';
     const chipR = ids => ids.map(R).filter(Boolean).slice(0, 10).map(r => '<button type="button" class="chip" data-a="open" data-id="' + r.id + '">' + esc(r.title) + '</button>').join('');
     if (D.fav.length) h += '<section><h2 class="dh2">Favoritos</h2><div class="hscroll">' + chipR(D.fav) + '</div></section>';
-    if (D.recent.length) h += '<section><h2 class="dh2">Recentes</h2><div class="hscroll">' + chipR(D.recent) + '</div></section>';
     h += '<button type="button" class="btn hwide" data-a="hgo" data-t="page" data-p="config">' + ic('gear', 'sm') + ' Configurações do aplicativo</button>';
     return h + '</div>';
   };
@@ -366,8 +403,10 @@
   const AXT = ['Prato principal', 'Acompanhamento', 'Sopa', 'Pães e massas', 'Molhos e temperos', 'Base caseira', 'Doce', 'Sobremesa'];
   const AXM = ['Forno', 'Panela de pressão', 'Air fryer', 'Fermentado', 'Sem fogo'];
   const cats = r => (r.m && r.m.cats) || [];
-  const byAxis = (list, ax, other) => { const o = {}; ax.forEach(a => { o[a] = 0; }); let n = 0; list.forEach(r => { let hit = false; ax.forEach(a => { if (cats(r).indexOf(a) >= 0) { o[a]++; hit = true; } }); if (!hit) n++; }); const rows = ax.map(a => ({ l: a, v: o[a] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v); if (other && n) rows.push({ l: 'Outros', v: n }); return rows; };
-  const bins = (list, f, edges, unit) => { const rows = edges.map((e, i) => ({ l: i === edges.length - 1 ? e + '+ ' + unit : e + '–' + edges[i + 1] + ' ' + unit, v: 0 })); list.forEach(r => { const v = f(r); if (!(v >= 0)) return; let i = edges.length - 1; while (i > 0 && v < edges[i]) i--; rows[i].v++; }); return rows; };
+  /* v41: cada barra de grupo guarda os itens (ids) para abrir a lista ao tocar */
+  const byAxis = (list, ax, other) => { const o = {}, ids = {}; ax.forEach(a => { o[a] = 0; ids[a] = []; }); const oth = []; list.forEach(r => { let hit = false; ax.forEach(a => { if (cats(r).indexOf(a) >= 0) { o[a]++; ids[a].push(r.id); hit = true; } }); if (!hit) oth.push(r.id); }); const rows = ax.map(a => ({ l: a, v: o[a], ids: ids[a] })).filter(x => x.v > 0).sort((a, b) => b.v - a.v); if (other && oth.length) rows.push({ l: 'Outros', v: oth.length, ids: oth }); return rows; };
+  const bins = (list, f, edges, unit) => { const rows = edges.map((e, i) => ({ l: i === edges.length - 1 ? e + '+ ' + unit : e + '–' + edges[i + 1] + ' ' + unit, v: 0, ids: [] })); list.forEach(r => { const v = f(r); if (!(v >= 0)) return; let i = edges.length - 1; while (i > 0 && v < edges[i]) i--; rows[i].v++; rows[i].ids.push(r.id); }); return rows; };
+  const ALST = {}; let ALN = 0;
   const top = (list, f, fmt, asc, n) => list.map(r => ({ r, v: f(r) })).filter(x => isFinite(x.v) && x.v > 0).sort((a, b) => asc ? a.v - b.v : b.v - a.v).slice(0, n || 10).map(x => ({ l: x.r.title, v: x.v, t: fmt(x.v), id: x.r.id }));
   const N = r => per100(r) || {};
   const macroAvg = (list, ax) => ax.map(a => { const l = list.filter(r => cats(r).indexOf(a) >= 0 && r.m.kcal > 0); if (!l.length) return null; const s = { p: 0, c: 0, g: 0 }; l.forEach(r => { const k = r.m.kcal; s.p += r.m.prot * 4 / k; s.c += r.m.carb * 4 / k; s.g += r.m.fat * 9 / k; }); const t = s.p + s.c + s.g || 1; return { l: a + ' (' + l.length + ')', s: [s.p / t * 100, s.c / t * 100, s.g / t * 100] }; }).filter(Boolean);
@@ -419,12 +458,12 @@
     ]]
   ];
   const CHF = {}; CH.forEach(g => g[1].forEach(c => { CHF[c[0]] = c; }));
-  function anaCfg() { if (!Array.isArray(D.ana) || D.ana.length !== 2) D.ana = [{ t: 'ptipo', base: 'r', cat: '' }, { t: 'cozinha', base: 'r', cat: '' }]; return D.ana; }
+  function anaCfg() { if (!Array.isArray(D.ana) || !D.ana.length) D.ana = [{ t: 'ptipo', base: 'r', cat: '' }, { t: 'cozinha', base: 'r', cat: '' }]; return D.ana; }
   function anaList(c) { return RECIPES.filter(r => (c.base === 't' || (c.base === 'a') === !!r.alim) && (!c.cat || inCat(r, c.cat))); }
   function drawBars(rows, linkable) {
     if (!rows || !rows.length) return '<p class="empty">Sem dados para este gráfico com estes filtros.</p>';
     const mx = Math.max.apply(null, rows.map(r => r.v).concat([1]));
-    return '<div class="hbs">' + rows.map(r => '<div class="hb"' + (r.id ? ' data-a="open" data-id="' + r.id + '" role="button" tabindex="0"' : '') + ' title="' + esc(r.l + ': ' + (r.t != null ? r.t : nf0.format(r.v))) + '"><span class="hl">' + esc(r.l) + '</span><span class="hbar"><i style="width:' + clamp(pct(r.v, mx), 1.5, 100) + '%' + (r.c ? ';background:' + r.c : '') + '"></i></span><b>' + esc(r.t != null ? r.t : nf0.format(r.v)) + '</b></div>').join('') + '</div>';
+    return '<div class="hbs">' + rows.map(r => { let k = ''; if (!r.id && r.ids && r.ids.length) { k = 'l' + (++ALN); ALST[k] = { t: r.l, ids: r.ids }; } return '<div class="hb"' + (r.id ? ' data-a="open" data-id="' + r.id + '" role="button" tabindex="0"' : k ? ' data-a="analist" data-k="' + k + '" role="button" tabindex="0"' : '') + ' title="' + esc(r.l + ': ' + (r.t != null ? r.t : nf0.format(r.v))) + '"><span class="hl">' + esc(r.l) + '</span><span class="hbar"><i style="width:' + clamp(pct(r.v, mx), 1.5, 100) + '%' + (r.c ? ';background:' + r.c : '') + '"></i></span><b>' + esc(r.t != null ? r.t : nf0.format(r.v)) + '</b></div>'; }).join('') + '</div>';
   }
   function drawStack(rows) {
     if (!rows || !rows.length) return '<p class="empty">Sem dados para este gráfico com estes filtros.</p>';
@@ -459,7 +498,8 @@
     const cn = catNames();
     const body = data.bars ? drawBars(data.bars) : data.stack ? drawStack(data.stack) : data.cols ? drawCols(data.cols) : data.scatter ? drawScatter(data.scatter) : '';
     const n = anaList(c).length;
-    return '<section class="card anap"><div class="anah"><span class="anan">' + (i + 1) + '</span><select class="sel" data-i="anat" data-n="' + i + '" aria-label="Gráfico ' + (i + 1) + '">' + opts + '</select></div>' +
+    const ed = !!U.anaEdit, L = anaCfg().length;
+    return '<section class="card anap' + (ed ? ' aned' : '') + '" data-ai="' + i + '"' + (ed ? ' draggable="true"' : '') + '><div class="anah">' + (ed ? '<span class="adrag" title="Arraste para mudar de lugar" aria-hidden="true">⠿</span>' : '') + '<span class="anan">' + (i + 1) + '</span><select class="sel" data-i="anat" data-n="' + i + '" aria-label="Gráfico ' + (i + 1) + '">' + opts + '</select>' + (ed ? '<button type="button" class="iconb sm" data-a="anamv" data-n="' + i + '" data-d="-1" aria-label="Para trás"' + (i ? '' : ' disabled') + '>' + ic('left', 'sm') + '</button><button type="button" class="iconb sm" data-a="anamv" data-n="' + i + '" data-d="1" aria-label="Para frente"' + (i < L - 1 ? '' : ' disabled') + '>' + ic('right', 'sm') + '</button><button type="button" class="iconb sm" data-a="anadel" data-n="' + i + '" aria-label="Tirar este gráfico"' + (L > 1 ? '' : ' disabled') + '>' + ic('trash', 'sm') + '</button>' : '') + '</div>' +
       '<div class="anaf"><div class="seg mini">' + seg('r', 'Receitas') + seg('a', 'Alimentos') + seg('t', 'Tudo') + '</div><select class="sel sm" data-i="anac" data-n="' + i + '" aria-label="Categoria"><option value="">Todas as categorias</option>' + cn.map(x => '<option' + (x === c.cat ? ' selected' : '') + '>' + esc(x) + '</option>').join('') + '</select></div>' +
       '<h3 class="anat">' + esc(def[1]) + '</h3><p class="hint">' + n + (n === 1 ? ' item' : ' itens') + (c.cat ? ' em ' + esc(c.cat) : '') + '</p>' + body + '</section>';
   }
@@ -467,10 +507,30 @@
   INP.anac = function (t) { const c = anaCfg(); c[+t.dataset.n].cat = t.value; save(); rerender(); };
   ACT.anab = function (b) { const c = anaCfg(); c[+b.dataset.n].base = b.dataset.v; save(); rerender(); };
   ACT.anaswap = function () { const c = anaCfg(); D.ana = [c[1], c[0]]; save(); rerender(); };
+  ACT.anaadd = function () { const c = anaCfg(), used = c.map(x => x.t), nx = Object.keys(CHF).find(k => used.indexOf(k) < 0) || 'ptipo'; c.push({ t: nx, base: 'r', cat: '' }); save(); rerender(); };
+  ACT.anadel = function (b) { const c = anaCfg(); if (c.length > 1) c.splice(+b.dataset.n, 1); save(); rerender(); };
+  ACT.anamv = function (b) { const c = anaCfg(), i = +b.dataset.n, j = i + +b.dataset.d; if (j < 0 || j >= c.length) return; const t = c[i]; c[i] = c[j]; c[j] = t; save(); rerender(); };
+  ACT.anaed = function () { U.anaEdit = !U.anaEdit; rerender(); };
+  ACT.analist = function (b) { const x = ALST[b.dataset.k]; if (!x) return; U.alist = x; nav({ tab: 'inicio', page: 'analist', rid: null, alvo: null }, true); };
+  /* arrastar os gráficos (modo Editar, mouse) */
+  let ADR = null;
+  document.addEventListener('dragstart', e => { const s = e.target.closest && e.target.closest('.anap.aned'); if (!s) return; ADR = +s.dataset.ai; e.dataTransfer.effectAllowed = 'move'; try { e.dataTransfer.setData('text/plain', String(ADR)); } catch (er) {} s.classList.add('adragging'); });
+  document.addEventListener('dragover', e => { const s = e.target.closest && e.target.closest('.anap.aned'); if (s && ADR != null) { e.preventDefault(); $$('.anap.adrop').forEach(x => x.classList.remove('adrop')); s.classList.add('adrop'); } });
+  document.addEventListener('drop', e => { const s = e.target.closest && e.target.closest('.anap.aned'); if (!s || ADR == null) return; e.preventDefault(); const c = anaCfg(), to = +s.dataset.ai, it = c.splice(ADR, 1)[0]; c.splice(to, 0, it); ADR = null; save(); rerender(); });
+  document.addEventListener('dragend', () => { ADR = null; $$('.anap').forEach(x => x.classList.remove('adragging', 'adrop')); });
   function screenAnalise() {
-    return '<p class="hint">Escolha o que cada gráfico mostra (há ' + Object.keys(CHF).length + ' opções) e os filtros de cada um, para comparar lado a lado.</p><div class="anag">' + chartPanel(0) + chartPanel(1) + '</div>' +
-      '<div class="btnrow"><button type="button" class="btn sm" data-a="anaswap">' + ic('swap', 'sm') + ' Trocar os dois de lugar</button></div>';
+    const c = anaCfg();
+    return '<div class="anatb"><p class="hint">Escolha o que cada gráfico mostra (há ' + Object.keys(CHF).length + ' opções) e os filtros de cada um. Toque numa barra para ver a lista daquele grupo.</p><button type="button" class="btn sm' + (U.anaEdit ? ' pri' : '') + '" data-a="anaed">' + ic('edit', 'sm') + (U.anaEdit ? ' Pronto' : ' Editar') + '</button></div>' +
+      (U.anaEdit ? '<p class="hint">Arraste pelo ⠿ (no computador) ou use as setas para mudar a ordem; a lixeira tira o gráfico.</p>' : '') +
+      '<div class="anag">' + c.map((x, i) => chartPanel(i)).join('') + '<button type="button" class="anaplus" data-a="anaadd" aria-label="Adicionar gráfico">' + ic('plus') + '<span>Adicionar gráfico</span></button></div>';
   }
+  function pageAnaList() {
+    const x = U.alist; if (!x) return '<p class="empty">—</p>';
+    const L = x.ids.map(R).filter(Boolean);
+    return '<button type="button" class="back" data-a="back">← Voltar</button><h2>' + esc(x.t) + '</h2><p class="hint">' + L.length + (L.length === 1 ? ' item' : ' itens') + '.</p><div class="table-wrap"><table class="rtab"><thead><tr><th>Nome</th><th class="q">kcal/100 g</th><th class="q">P g</th><th class="q">C g</th><th class="q">G g</th></tr></thead><tbody>' +
+      L.map(r => '<tr><td><button type="button" class="rlink" data-a="open" data-id="' + r.id + '">' + esc(r.title) + '</button></td><td class="q">' + nf0.format(r.m.kcal || 0) + '</td><td class="q">' + nf1.format(r.m.prot || 0) + '</td><td class="q">' + nf1.format(r.m.carb || 0) + '</td><td class="q">' + nf1.format(r.m.fat || 0) + '</td></tr>').join('') + '</tbody></table></div>';
+  }
+  window.pageAnaList = pageAnaList;
 
   /* ---------- instalação tardia: depois das receitas e dos alimentos carregarem ---------- */
   window.V40 = {
