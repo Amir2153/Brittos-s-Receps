@@ -97,7 +97,7 @@
     pts.forEach((p, i) => { if (p.v != null) s += '<circle cx="' + x(i).toFixed(1) + '" cy="' + y(p.v).toFixed(1) + '" r="3.2" class="sdot"><title>' + esc(p.tip || '') + '</title></circle>'; if (p.lab && (n <= 8 || i % Math.ceil(n / 6) === 0 || i === n - 1)) s += '<text x="' + x(i) + '" y="' + (H - 5) + '" class="stx" text-anchor="middle">' + p.lab + '</text>'; });
     return s + '</svg>';
   }
-  const timeAxis = (vals, plan) => { const v = vals.filter(x => x != null).concat(plan != null ? [plan] : []); let a = Math.min.apply(null, v), b = Math.max.apply(null, v); a = Math.floor((a - 30) / 60) * 60; b = Math.ceil((b + 30) / 60) * 60; if (b - a < 180) b = a + 180; const st = (b - a) > 600 ? 180 : (b - a) > 300 ? 120 : 60, t = []; for (let k = a; k <= b; k += st) t.push(k); return { min: a, max: b, ticks: t, tf: m => hhmm(m) }; };
+  const timeAxis = (vals, plan) => { const v = vals.filter(x => x != null).concat(plan != null ? [plan] : [1380]); let a = Math.min.apply(null, v), b = Math.max.apply(null, v); a = Math.floor((a - 30) / 60) * 60; b = Math.ceil((b + 30) / 60) * 60; if (b - a < 180) b = a + 180; const st = (b - a) > 600 ? 180 : (b - a) > 300 ? 120 : 60, t = []; for (let k = a; k <= b; k += st) t.push(k); return { min: a, max: b, ticks: t, tf: m => hhmm(m) }; };
   const legend = () => '<div class="sleg"><span><i style="background:' + SC.dp + '"></i>Profundo</span><span><i style="background:' + SC.lv + '"></i>Leve</span><span><i style="background:' + SC.rem + '"></i>REM</span><span><i style="background:' + SC.unk + '"></i>Sono (sem fase)</span></div>';
 
   /* ---------- análises ---------- */
@@ -122,21 +122,21 @@
       '<div class="calh"><button type="button" class="cnav" data-a="svstep" data-d="-1" aria-label="Anterior">' + ic('left') + '</button><b>' + esc(lab) + ' · ' + esc(p.name) + '</b><button type="button" class="cnav" data-a="svstep" data-d="1" aria-label="Próximo">' + ic('right') + '</button></div>';
     const any = Object.keys(SD(p)).length;
     if (!any) h += '<section class="card"><h3>' + ic('moon', 'sm') + ' Nenhum sono importado de ' + esc(p.name) + '</h3><p class="hint">Exporte os dados do relógio para um CSV no formato do <b>sono.csv</b> (data, tipo, inicio, fim, duracao_min, profundo_min, leve_min, rem_min…) e toque em Importar arquivos lá embaixo. Pode subir vários de uma vez.</p></section>';
-    else h += m === 'D' ? dayView(p, d, c) : rangeView(p, days, m, c);
+    h += m === 'D' ? dayView(p, d, c) : rangeView(p, days, m, c);
     h += '<div class="btnrow sbtm"><label class="btn pri">' + ic('up', 'sm') + ' Importar arquivos (CSV)<input type="file" accept=".csv,text/csv,text/plain" multiple data-i="sonofile" hidden></label>' +
       '<button type="button" class="btn" data-a="sonocfg">' + ic('gear', 'sm') + ' Configuração</button></div>' +
       '<p class="hint">Meta de ' + esc(p.name) + ': deitar às <b>' + c.bed + '</b>, acordar às <b>' + c.wake + '</b>, <b>' + hmL(c.hrs * 60) + '</b> de sono' + (c.napMin ? ' + soneca de ' + c.napMin + ' min' + (c.napAt ? ' às ' + c.napAt : '') : '') + '. Verde = 90 a 110% da meta, amarelo = 75 a 90% ou 110 a 125%, vermelho = fora disso.</p>';
     return h;
   }
   function dayView(p, d, c) {
-    const s = sDay(p, d); if (!s.has) return '<p class="empty">Sem sono registrado neste dia.</p>';
+    const s = sDay(p, d), none = !s.has ? '<p class="empty">Sem sono registrado neste dia. Os quadros ficam vazios até importar o arquivo.</p>' : '';
     const n = s.n || s.l[0], cls = s.dp + s.lv + s.rem, pdp = cls ? s.dp / cls * 100 : null, plan = planMin(p), pt = pctf(s.tot, plan);
     const bedN = n && toMin(n.i) != null ? nightM(toMin(n.i)) : null, bedP = nightM(toMin(c.bed)), late = bedN != null ? bedN - bedP : null;
     const prev = Array.from({ length: 7 }, (_, i) => addDays(d, i - 7)).map(x => { const z = sDay(p, x).n; return z && toMin(z.i) != null ? nightM(toMin(z.i)) : null; }), pav = avg(prev);
     const sc = n && n.sc != null ? n.sc : null;
     const ring = sc != null ? '<div class="sring" style="--v:' + sc + '"><b>' + sc + '</b></div>' : '';
     const cell = (v, l, t) => '<div class="sci"><b>' + v + '</b>' + (t || '') + '<small>' + l + '</small></div>';
-    let h = '<section class="card sk"><div class="skh"><div><h3>' + (sc != null ? scoreLab(sc) : 'Noite de ' + dmy(d)) + '</h3><p class="hint">' + (sc != null ? 'Pontuação do relógio' : 'Sem pontuação no arquivo') + '</p></div>' + ring + '</div><div class="sgrid">' +
+    let h = none + '<section class="card sk"><div class="skh"><div><h3>' + (sc != null ? scoreLab(sc) : 'Noite de ' + dmy(d)) + '</h3><p class="hint">' + (sc != null ? 'Pontuação do relógio' : 'Sem pontuação no arquivo') + '</p></div>' + ring + '</div><div class="sgrid">' +
       cell(hmL(s.tot), 'Tempo', tag(pt < 90 ? 'Pouco' : pt > 110 ? 'Muito' : 'Na meta', band(pt))) +
       cell(n && n.i ? n.i : '—', 'Adormeceu', late == null ? '' : late > 60 ? tag('Muito tarde', 'r') : late > 15 ? tag('Tarde', 'y') : late < -60 ? tag('Muito cedo', 'y') : tag('No horário', 'g')) +
       cell(pdp == null ? '—' : nf0.format(pdp) + '%', 'Sono profundo', pdp == null ? '' : pdp < 20 ? tag('Baixo', 'y') : '') +
@@ -147,6 +147,7 @@
     /* linha do tempo das sessões */
     const dk = m => (m >= 1080 ? m - 1080 : m + 360), ss = s.l.filter(x => toMin(x.i) != null && toMin(x.f) != null).map(x => { const a = dk(toMin(x.i)); let b = dk(toMin(x.f)); if (b <= a) b += 1440; return { x, a, b }; }).sort((u, v) => u.a - v.a);
     h += '<section class="card"><h3>' + ic('bed', 'sm') + ' Sono · ' + hmL(s.tot) + '</h3>' + (s.n && s.n.src ? '<p class="hint">Fonte: ' + esc(s.n.src) + '</p>' : '') + legend();
+    if (!ss.length) h += '<div class="stl"></div><div class="stlx"><span>— → —</span></div>';
     if (ss.length) {
       const A = ss[0].a, Bm = ss[ss.length - 1].b, span = Math.max(60, Bm - A);
       h += '<div class="stl">' + ss.map(z => { const t = z.x.dp + z.x.lv + z.x.rem + z.x.unk || z.x.dur; const pc = k => (z.x[k] || 0) / t * 100;
@@ -159,39 +160,40 @@
     /* detalhes por fase */
     const ref = (l, v, mn, lo, hi, col, mins) => { const pv = v; return '<div class="sref"><div class="srh"><b>' + l + ' ' + (pv == null ? '—' : nf0.format(pv) + (l === 'Despertares' ? '×' : '%')) + '</b>' + (pv != null && pv > hi ? tag('Alto', 'y') : pv != null && pv < lo ? tag('Baixo', 'y') : '') + '<span>' + (mins != null ? hmL(mins) : '') + '</span></div>' +
       '<div class="srb"><i class="srr" style="left:' + lo / mn * 100 + '%;width:' + (hi - lo) / mn * 100 + '%"></i><i class="srv" style="width:' + Math.min(100, (pv || 0) / mn * 100) + '%;background:' + col + '"></i></div><small>Referência: ' + lo + (l === 'Despertares' ? '–' + hi + ' vezes' : '–' + hi + '%') + '</small></div>'; };
-    if (cls) h += '<section class="card"><h3>' + ic('moon', 'sm') + ' Detalhes do sono</h3>' + (s.wk != null ? ref('Despertares', s.wk, 6, 0, 2, SC.wk, null) : '') +
-      ref('REM', s.rem / cls * 100, 100, 10, 30, SC.rem, s.rem) + ref('Leve', s.lv / cls * 100, 100, 20, 60, SC.lv, s.lv) + ref('Profundo', s.dp / cls * 100, 100, 20, 40, SC.dp, s.dp) + '</section>';
+    const cq = cls || 1, nz = v => (cls ? v / cq * 100 : null);
+    h += '<section class="card"><h3>' + ic('moon', 'sm') + ' Detalhes do sono</h3>' + ref('Despertares', s.has ? s.wk || 0 : null, 6, 0, 2, SC.wk, null) +
+      ref('REM', nz(s.rem), 100, 10, 30, SC.rem, cls ? s.rem : null) + ref('Leve', nz(s.lv), 100, 20, 60, SC.lv, cls ? s.lv : null) + ref('Profundo', nz(s.dp), 100, 20, 40, SC.dp, cls ? s.dp : null) + '</section>';
     /* regularidade */
     const wk = Array.from({ length: 7 }, (_, i) => addDays(d, i - 6)), bv = wk.map(x => { const z = sDay(p, x).n; return z && toMin(z.i) != null ? nightM(toMin(z.i)) : null; });
-    if (bv.filter(x => x != null).length >= 2) { const ax = timeAxis(bv, bedP), av = avg(bv);
+    { const ax = timeAxis(bv, bedP), av = avg(bv);
       h += '<section class="card"><h3>' + ic('cal', 'sm') + ' Regularidade</h3><div class="s2"><div><b>' + (bedN != null && av != null ? nf0.format(Math.abs(bedN - av)) + ' min ' + (bedN >= av ? 'mais tarde' : 'mais cedo') : '—') + '</b><small>comparado à média da hora de dormir</small></div><div><b>' + (av != null ? hhmm(av) : '—') + '</b><small>média da hora de dormir</small></div></div>' +
         line(wk.map((x, i) => ({ v: bv[i], lab: dmy(x), tip: dmy(x) + ': ' + (bv[i] != null ? hhmm(bv[i]) : '—') })), Object.assign({ goal: bedP, label: 'Hora de dormir' }, ax)) + '<p class="hint">Linha tracejada: sua hora planejada (' + c.bed + ').</p></section>'; }
-    if (n && (n.hr || n.br)) h += '<section class="card"><h3>' + ic('target', 'sm') + ' Indicadores</h3><div class="s2"><div><b>' + (n.hr ? n.hr + ' bpm' : '—') + '</b><small>FC média dormindo</small></div><div><b>' + (n.br || '—') + '</b><small>Pontuação da respiração</small></div></div></section>';
+    h += '<section class="card"><h3>' + ic('target', 'sm') + ' Indicadores</h3><div class="s2"><div><b>' + (n && n.hr ? n.hr + ' bpm' : '—') + '</b><small>FC média dormindo</small></div><div><b>' + (n && n.br || '—') + '</b><small>Pontuação da respiração</small></div></div></section>';
     return h;
   }
   function rangeView(p, days, m, c) {
     const t = T0(), dd = days.map(d => ({ d, s: sDay(p, d) })), has = dd.filter(x => x.s.has && x.d <= t);
-    if (!has.length) return '<p class="empty">Sem sono registrado neste período.</p>';
+    const none = !has.length ? '<p class="empty">Sem sono registrado neste período. Os quadros ficam vazios até importar o arquivo.</p>' : '';
     const lab = x => m === 'S' ? DSEM[fromIso(x.d).getDay()] : String(+x.d.slice(8)), prevDays = days.map(d => addDays(d, m === 'S' ? -7 : -days.length));
     const scs = dd.map(x => x.s.n && x.s.n.sc != null ? x.s.n.sc : null), asc = avg(scs), psc = avg(prevDays.map(d => { const z = sDay(p, d).n; return z && z.sc != null ? z.sc : null; }));
     const per = m === 'S' ? 'da semana passada' : 'do mês passado';
-    let h = '';
-    if (asc != null) h += '<section class="card"><h3>' + ic('star', 'sm') + ' Pontuação do sono</h3><div class="sbig">Média <b>' + nf0.format(asc) + '</b> <span>' + scoreLab(asc) + '</span></div>' +
-      (psc != null ? '<p class="shl">' + (asc >= psc ? '↑ ' : '↓ ') + nf0.format(Math.abs(asc - psc)) + ' ponto(s) ' + (asc >= psc ? 'acima' : 'abaixo') + ' da média ' + per + '</p>' : '') +
+    let h = none;
+    h += '<section class="card"><h3>' + ic('star', 'sm') + ' Pontuação do sono</h3><div class="sbig">Média <b>' + (asc != null ? nf0.format(asc) : '—') + '</b> <span>' + scoreLab(asc) + '</span></div>' +
+      (psc != null && asc != null ? '<p class="shlt">' + (asc >= psc ? '↑ ' : '↓ ') + nf0.format(Math.abs(asc - psc)) + ' ponto(s) ' + (asc >= psc ? 'acima' : 'abaixo') + ' da média ' + per + '</p>' : '') +
       bars(dd.map((x, i) => ({ lab: lab(x), segs: [{ v: scs[i] || 0, c: SC.pu }], tip: dmy(x.d) + ': ' + (scs[i] != null ? scs[i] : '—') })), { max: 100, ticks: [0, 20, 40, 60, 80, 100], label: 'Pontuação por dia' }) + '</section>';
     const bed = dd.map(x => x.s.n && toMin(x.s.n.i) != null ? nightM(toMin(x.s.n.i)) : null), wak = dd.map(x => x.s.n && toMin(x.s.n.f) != null ? nightM(toMin(x.s.n.f)) : null);
     const rb = regular(bed), rw = regular(wak), bedP = nightM(toMin(c.bed)), wakP = nightM(toMin(c.wake));
     const bi = bed.reduce((b, v, i) => v != null && (b < 0 || v > bed[b]) ? i : b, -1), wi = wak.reduce((b, v, i) => v != null && (b < 0 || v < wak[b]) ? i : b, -1);
-    if (bed.some(x => x != null)) h += '<section class="card"><h3>' + ic('cal', 'sm') + ' Horário do sono</h3><div class="s2"><div><b>' + hhmm(avg(bed)) + '</b><small>média da hora de adormecer</small></div><div><b class="' + rb.c + '">' + rb.l + '</b><small>regularidade do sono</small></div></div>' +
-      (bi >= 0 ? '<p class="shl">Mais tarde que adormeceu ' + (m === 'S' ? 'nesta semana' : 'neste mês') + ': ' + hhmm(bed[bi]) + ' (' + dmy(days[bi]) + ')</p>' : '') +
+    h += '<section class="card"><h3>' + ic('cal', 'sm') + ' Horário do sono</h3><div class="s2"><div><b>' + (avg(bed) != null ? hhmm(avg(bed)) : '—') + '</b><small>média da hora de adormecer</small></div><div><b class="' + rb.c + '">' + rb.l + '</b><small>regularidade do sono</small></div></div>' +
+      (bi >= 0 ? '<p class="shlt">Mais tarde que adormeceu ' + (m === 'S' ? 'nesta semana' : 'neste mês') + ': ' + hhmm(bed[bi]) + ' (' + dmy(days[bi]) + ')</p>' : '') +
       line(dd.map((x, i) => ({ v: bed[i], lab: lab(x), tip: dmy(x.d) + ': ' + (bed[i] != null ? hhmm(bed[i]) : '—') })), Object.assign({ goal: bedP, label: 'Hora de adormecer' }, timeAxis(bed, bedP))) +
-      '<div class="s2 sgap"><div><b>' + hhmm(avg(wak)) + '</b><small>média da hora de acordar</small></div><div><b class="' + rw.c + '">' + rw.l + '</b><small>regularidade do despertar</small></div></div>' +
-      (wi >= 0 ? '<p class="shl">Mais cedo que acordou: ' + hhmm(wak[wi]) + ' (' + dmy(days[wi]) + ')</p>' : '') +
+      '<div class="s2 sgap"><div><b>' + (avg(wak) != null ? hhmm(avg(wak)) : '—') + '</b><small>média da hora de acordar</small></div><div><b class="' + rw.c + '">' + rw.l + '</b><small>regularidade do despertar</small></div></div>' +
+      (wi >= 0 ? '<p class="shlt">Mais cedo que acordou: ' + hhmm(wak[wi]) + ' (' + dmy(days[wi]) + ')</p>' : '') +
       line(dd.map((x, i) => ({ v: wak[i], lab: lab(x), tip: dmy(x.d) + ': ' + (wak[i] != null ? hhmm(wak[i]) : '—') })), Object.assign({ goal: wakP, label: 'Hora de acordar' }, timeAxis(wak, wakP))) +
       '<p class="hint">Tracejado: horários planejados (' + c.bed + ' e ' + c.wake + '). Regular = variação de até 30 min; levemente irregular até 60 min.</p></section>';
     const tots = dd.map(x => x.s.has ? x.s.tot : null), at = avg(tots), pt = avg(prevDays.map(d => { const z = sDay(p, d); return z.has ? z.tot : null; })), mx = Math.max(10, Math.ceil(Math.max.apply(null, tots.map(v => (v || 0) / 60).concat([planMin(p) / 60])) / 2) * 2);
-    h += '<section class="card"><h3>' + ic('bed', 'sm') + ' Duração do sono</h3><div class="sbig">Média <b>' + hmL(at) + '</b> <span class="' + band(pctf(at, planMin(p))) + '">' + nf0.format(pctf(at, planMin(p))) + '% da meta</span></div>' +
-      (pt != null ? '<p class="shl">' + (at >= pt ? '↑ ' : '↓ ') + hmL(Math.abs(at - pt)) + ' ' + (at >= pt ? 'acima' : 'abaixo') + ' da média ' + per + '</p>' : '') + legend() +
+    h += '<section class="card"><h3>' + ic('bed', 'sm') + ' Duração do sono</h3><div class="sbig">Média <b>' + (at != null ? hmL(at) : '—') + '</b>' + (at != null ? ' <span class="' + band(pctf(at, planMin(p))) + '">' + nf0.format(pctf(at, planMin(p))) + '% da meta</span>' : '') + '</div>' +
+      (pt != null && at != null ? '<p class="shlt">' + (at >= pt ? '↑ ' : '↓ ') + hmL(Math.abs(at - pt)) + ' ' + (at >= pt ? 'acima' : 'abaixo') + ' da média ' + per + '</p>' : '') + legend() +
       bars(dd.map(x => ({ lab: lab(x), segs: [{ v: x.s.dp / 60, c: SC.dp }, { v: x.s.lv / 60, c: SC.lv }, { v: x.s.rem / 60, c: SC.rem }, { v: (x.s.unk + Math.max(0, x.s.tot - x.s.dp - x.s.lv - x.s.rem - x.s.unk)) / 60, c: SC.unk }], tip: dmy(x.d) + ': ' + (x.s.has ? hmL(x.s.tot) : '—') })), { max: mx, goal: planMin(p) / 60, ticks: [0, 2, 4, 6, 8, 10, 12].filter(v => v <= mx), tf: v => v + ' h', label: 'Horas de sono por dia' }) +
       '<p class="hint">Tracejado: meta de ' + hmL(planMin(p)) + ' por dia.</p></section>';
     return h;
@@ -303,10 +305,11 @@
       if (rg.c && rg.c !== 'g') sl.push('Horário ' + rg.l.toLowerCase() + ' (variação de ' + Math.round(rg.sd) + ' min). Deitar e acordar na mesma hora todos os dias, inclusive no fim de semana.');
       if (pt < 90 && ctx.def) sl.push('Dormir pouco aumenta a fome e faz o corpo perder mais massa magra no déficit.');
     }
-    const all = worst([fc, ex.c, sc]);
-    const sec = (ico, l, cc, tips) => '<div class="cosec"><b><i class="cod ' + cc + '"></i>' + ic(ico, 'sm') + ' ' + l + '</b><ul>' + tips.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
-    return '<section class="cobox ' + all + '"><h3>Sugestão para hoje · ' + dmy(t) + '</h3>' + sec('moon', 'Sono', sc, sl) + sec('fork', 'Alimentação', fc, food) + sec('run', 'Exercício', ex.c, ex.tips) +
-      '<p class="hint">Olha os últimos ' + W + ' dias e ' + (ctx.g0 && ctx.g0.until ? 'a data da meta (' + dlong(ctx.g0.until) + ')' : 'a meta principal') + '. Verde: siga o padrão. Amarelo: ajuste pequeno. Vermelho: precisa de atenção.</p></section>';
+    const LV = { g: 'padrão', y: 'ajuste', r: 'atenção' };
+    const box = (ico, l, cc, tips) => '<div class="cobx ' + cc + '"><b>' + ic(ico, 'sm') + ' ' + l + '<span class="lv">' + LV[cc] + '</span></b><ul>' + tips.map(x => '<li>' + esc(x) + '</li>').join('') + '</ul></div>';
+    return '<div class="cr co3"><div class="cotit"><span>Sugestões para hoje · ' + dmy(t) + '</span><small>últimos ' + W + ' dias' + (ctx.g0 && ctx.g0.until ? ' e meta de ' + dmy(ctx.g0.until) : '') + '</small></div>' +
+      '<span></span>' + box('moon', 'Sono', sc, sl) + box('fork', 'Alimentação', fc, food) + box('run', 'Exercício', ex.c, ex.tips) +
+      '<p class="hint cohint">Verde: siga o padrão. Amarelo: ajuste pequeno. Vermelho: precisa de atenção.</p></div>';
   }
   function pageConsol() {
     const p = selP(); if (!p) return famForm();
@@ -379,20 +382,20 @@
     '.sleg{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.78rem;color:var(--muted);margin:4px 0}.sleg i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:4px;vertical-align:-1px}',
     '.sk .skh{display:flex;justify-content:space-between;align-items:center;gap:10px}.sk h3{margin:0}.sring{--v:0;width:76px;height:76px;border-radius:50%;background:conic-gradient(#5b8def calc(var(--v)*1%),var(--line) 0);display:grid;place-items:center;flex:none}.sring b{width:60px;height:60px;border-radius:50%;background:var(--surface);display:grid;place-items:center;font-size:1.5rem}',
     '.sgrid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px 10px;margin-top:10px;padding:12px;border-radius:12px;background:var(--soft,#f1f3f2)}.sci{display:flex;flex-direction:column;gap:2px;min-width:0}.sci b{font-size:1.05rem}.sci small{color:var(--muted);font-size:.74rem}',
-    '.stag{font-style:normal;font-size:.7rem;font-weight:700;padding:1px 6px;border-radius:6px;align-self:flex-start}.stag.g{background:#e3f4ea;color:#276749}.stag.y{background:#fdf1d8;color:#8a5a00}.stag.r{background:#fde2e1;color:#b42318}',
+    '.stag{font-style:normal;font-size:.7rem;font-weight:700;padding:1px 6px;border-radius:6px;align-self:flex-start}.stag.g{background:var(--good-bg);color:var(--good)}.stag.y{background:var(--warn-bg);color:var(--warn)}.stag.r{background:var(--crit-bg);color:var(--crit)}',
     '.stl{position:relative;height:46px;margin:8px 0 4px;background:var(--soft,#f1f3f2);border-radius:8px}.stls{position:absolute;top:6px;bottom:6px;display:flex;border-radius:5px;overflow:hidden}.stls i{display:block;height:100%}.stlx{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:.8rem;color:var(--muted)}',
     '.sref{margin:10px 0}.srh{display:flex;align-items:center;gap:6px}.srh span{margin-left:auto;font-weight:700}.srb{position:relative;height:10px;border-radius:6px;background:var(--soft,#eef0ef);margin:5px 0 2px;overflow:hidden}.srb .srr{position:absolute;top:0;bottom:0;background:repeating-linear-gradient(45deg,rgba(0,0,0,.08) 0 3px,transparent 3px 6px)}.srb .srv{position:absolute;left:0;top:0;bottom:0;border-radius:6px}.sref small{color:var(--muted);font-size:.74rem}',
-    '.s2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.s2>div{display:flex;flex-direction:column}.s2 b{font-size:1.25rem}.s2 small{color:var(--muted)}.s2 b.g{color:#276749}.s2 b.y{color:#8a5a00}.s2 b.r{color:#b42318}.sgap{margin-top:14px}',
-    '.sbig{font-size:.95rem}.sbig b{font-size:2rem;margin:0 4px}.sbig span.g{color:#276749}.sbig span.y{color:#8a5a00}.sbig span.r{color:#b42318}.shl{background:#efeafe;color:#5b3fc4;border-radius:8px;padding:4px 10px;font-size:.84rem;margin:6px 0}',
+    '.s2{display:grid;grid-template-columns:1fr 1fr;gap:10px}.s2>div{display:flex;flex-direction:column}.s2 b{font-size:1.25rem}.s2 small{color:var(--muted)}.s2 b.g{color:var(--good)}.s2 b.y{color:var(--warn)}.s2 b.r{color:var(--crit)}.sgap{margin-top:14px}',
+    '.sbig{font-size:.95rem}.sbig b{font-size:2rem;margin:0 4px}.sbig span.g{color:var(--good)}.sbig span.y{color:var(--warn)}.sbig span.r{color:var(--crit)}.shlt{background:color-mix(in srgb,#8b6cf0 16%,var(--surface));color:var(--ink);border-radius:8px;padding:4px 10px;font-size:.84rem;margin:6px 0}',
     '.sbtm{margin-top:14px}',
-    '.cr{display:grid;grid-template-columns:44px 1fr 1.25fr 1.25fr;gap:6px;align-items:stretch;margin:6px 0}.cr.ch{font-size:.8rem;color:var(--muted);font-weight:700;margin-top:12px}.cr.ch span{display:flex;gap:4px;align-items:center}.cr .mrd{display:flex;flex-direction:column;justify-content:center}.cr .mrd b{font-size:1.25rem;line-height:1}.cr .mrd span{font-size:.75rem;color:var(--muted)}.cr.sun .mrd b{color:#c53030}',
+    '.cr{display:grid;grid-template-columns:44px 1fr 1fr 1fr;gap:6px;align-items:stretch;margin:6px 0}.cr.ch{font-size:.8rem;color:var(--muted);font-weight:700;margin-top:12px}.cr.ch span{display:flex;gap:4px;align-items:center}.cr .mrd{display:flex;flex-direction:column;justify-content:center}.cr .mrd b{font-size:1.25rem;line-height:1}.cr .mrd span{font-size:.75rem;color:var(--muted)}.cr.sun .mrd b{color:#c53030}',
     '.crc{display:flex;align-items:center;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer;min-height:58px;text-align:right}.crc>svg{flex:none;opacity:.6}.crv{display:flex;flex-direction:column;align-items:flex-end;margin-left:auto;line-height:1.15}.crv b{font-size:1.05rem}.crv small{font-size:.72rem;color:var(--muted)}.crp{margin:auto;opacity:.6}',
-    '.cr.tod .crc{border-color:var(--acc,#2c7a6b);border-width:2px}.crv .g,.crv b.g{color:#2f855a}.crv .y,.crv b.y{color:#b7791f}.crv .r,.crv b.r{color:#c53030}.car{font-weight:700}.car.dn{color:#2f855a}.car.up{color:#c53030}',
-    '.cub{display:grid;grid-template-columns:repeat(6,3px);gap:1px;flex:none}.cub i{width:3px;height:3px;background:currentColor;opacity:.18}.cub i.on{opacity:1}.cub.g{color:#2f855a}.cub.y{color:#d69e2e}.cub.r{color:#c53030}',
-    '.cobox{border-radius:12px;padding:10px 12px;margin:8px 0 10px;border:2px solid}.cobox.g{background:#eefaf2;border-color:#68b984}.cobox.y{background:#fff8e6;border-color:#e0b341}.cobox.r{background:#fff0ef;border-color:#e06b62}.cobox h3{margin:0 0 6px}.cobox ul{margin:4px 0 8px 18px;padding:0}.cobox li{margin:3px 0}',
-    '.cosec b{display:flex;align-items:center;gap:6px}.cod{width:10px;height:10px;border-radius:50%;display:inline-block}.cod.g{background:#2f855a}.cod.y{background:#d69e2e}.cod.r{background:#c53030}',
+    '.cr.tod .crc{border-color:var(--acc,#2c7a6b);border-width:2px}.crv .g,.crv b.g{color:var(--good)}.crv .y,.crv b.y{color:var(--warn)}.crv .r,.crv b.r{color:var(--crit)}.car{font-weight:700}.car.dn{color:var(--good)}.car.up{color:var(--crit)}',
+    '.cub{display:grid;grid-template-columns:repeat(6,3px);gap:1px;flex:none}.cub i{width:3px;height:3px;background:currentColor;opacity:.18}.cub i.on{opacity:1}.cub.g{color:var(--good)}.cub.y{color:var(--warn)}.cub.r{color:var(--crit)}',
+    '.cobox{border-radius:12px;padding:10px 12px;margin:8px 0 10px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}.cobox.g{border-left:5px solid var(--good)}.cobox.y{border-left:5px solid var(--warn)}.cobox.r{border-left:5px solid var(--crit)}.cobox h3{margin:0 0 6px}.cobox ul{margin:4px 0 8px 18px;padding:0}.cobox li{margin:3px 0}.cobox.g li{color:var(--good)}.cobox.y li{color:var(--warn)}.cobox.r li{color:var(--crit)}.cotit{grid-column:1/-1;background:var(--soft);border:1px solid var(--line);border-radius:10px;padding:7px 12px;font-weight:700;display:flex;justify-content:space-between;gap:8px}.cotit small{font-weight:400;color:var(--muted)}.cr.co3{align-items:stretch}.cobx{border:1px solid var(--line);border-radius:10px;background:var(--surface);padding:8px;font-size:.82rem;line-height:1.35;min-width:0}.cobx b{display:flex;align-items:center;gap:4px;font-size:.8rem;margin-bottom:4px;color:var(--ink)}.cobx ul{margin:0;padding:0 0 0 14px}.cobx li{margin:2px 0}.cobx.g li{color:var(--good)}.cobx.y li{color:var(--warn)}.cobx.r li{color:var(--crit)}.cobx .lv{margin-left:auto;font-size:.68rem;padding:0 6px;border-radius:6px}.cobx.g .lv{background:var(--good-bg);color:var(--good)}.cobx.y .lv{background:var(--warn-bg);color:var(--warn)}.cobx.r .lv{background:var(--crit-bg);color:var(--crit)}.cohint{grid-column:1/-1;margin:0}',
+    '.cosec b{display:flex;align-items:center;gap:6px}.cod{width:10px;height:10px;border-radius:50%;display:inline-block}.cod.g{background:var(--good)}.cod.y{background:var(--warn)}.cod.r{background:var(--crit)}',
     'small.watch{font-size:.68rem;font-weight:600;background:var(--soft,#eef0ef);padding:1px 6px;border-radius:6px;margin-left:4px}',
-    '@media(max-width:420px){.cr{grid-template-columns:34px 1fr 1.2fr 1.2fr;gap:4px}.crc{padding:6px 5px;gap:3px}.crc>svg{display:none}.crv b{font-size:.95rem}.sgrid{grid-template-columns:repeat(2,1fr)}}'
+    '@media(max-width:420px){.cr{grid-template-columns:30px 1fr 1fr 1fr;gap:4px}.cobx{padding:6px 5px;font-size:.74rem}.cobx ul{padding-left:11px}.cobx .lv{display:none}.crc{padding:6px 5px;gap:3px}.crc>svg{display:none}.crv b{font-size:.95rem}.sgrid{grid-template-columns:repeat(2,1fr)}}'
   ].join('\n');
   document.head.appendChild(st);
 })();

@@ -154,7 +154,7 @@
     const rem = kt - tot.kcal;
     h += '<section class="card dres"><h3>Resumo</h3><div class="dres1"><div><div class="dr"><span>Calorias restantes</span><b class="' + (rem < 0 ? 'red' : '') + '">' + nf0.format(rem) + '</b></div><div class="dr"><span>Calorias consumidas</span><b>' + nf0.format(tot.kcal) + '</b></div>' +
       '<div class="dr it"><span>' + nf0.format(pct(tot.kcal, kt)) + '% da meta de calorias</span><b>' + nf0.format(kt) + '</b></div>' + (bu ? '<div class="dr"><span>Saldo (consumidas − queimadas)</span><b>' + nf0.format(tot.kcal - bu.total) + '</b></div>' : '') + '</div>' +
-      '<div class="grid100" aria-hidden="true">' + Array.from({ length: 100 }, (x, i) => '<i class="' + (i < Math.round(clamp(pct(tot.kcal, kt), 0, 100)) ? 'on' : '') + '"></i>').join('') + '</div></div>' + donut(tot) +
+      '<div class="grid100" aria-hidden="true">' + Array.from({ length: 100 }, (x, i) => '<i class="' + (((9 - Math.floor(i / 10)) * 10 + i % 10) < Math.round(clamp(pct(tot.kcal, kt), 0, 100)) ? 'on' : '') + '"></i>').join('') + '</div></div>' + donut(tot) +
       '<div class="dnl">' + [['Proteína', tot.prot, 'g', p.goal.prot], ['Carboidrato', tot.carb, 'g', p.goal.carb], ['Gordura', tot.fat, 'g', p.goal.fat], ['Gordura saturada', tot.sat, 'g'], ['Fibra', tot.fiber, 'g', p.goal.fiber], ['Açúcar adicionado', tot.addsugar, 'g'], ['Sódio', tot.na, 'mg'], ['Cálcio', tot.ca, 'mg'], ['Ferro', tot.fe, 'mg'], ['Potássio', tot.k, 'mg']].map(x => '<div class="dr"><span>' + x[0] + '</span><b>' + (x[2] === 'mg' ? nf0.format(x[1]) : nf1.format(x[1])) + ' ' + x[2] + (x[3] ? ' <small>de ' + nf0.format(x[3]) + '</small>' : '') + '</b></div>').join('') + '</div></section>';
     /* planejamento da família no dia (o calendário de antes) */
     const fam = _famReg.apply(this, arguments), i0 = fam.indexOf('<div class="card"><h3>');
@@ -221,7 +221,10 @@
   function exRec(p, d) { return (D.ex && D.ex[p.id + '|' + d]) || null; }
   function burnedDay(p, d, force) {
     const rec = exRec(p, d); if (!rec && !force) return null;
-    const bm = bmrOf(p, d), items = (rec && rec.items) || [], exM = items.reduce((s, x) => s + (x.min || 0), 0), exK = items.reduce((s, x) => s + (x.kcal || 0), 0);
+    const bm = bmrOf(p, d), items = (rec && rec.items) || [];
+    /* v4.3: exercício salvo antes da bioimpedância ficava com 0 kcal; recalcula quando a taxa basal existe */
+    if (bm) items.forEach(x => { if (!(x.kcal > 0) && x.t !== 'csv' && x.min > 0) { const t = tpls().find(y => y.id === x.t) || { met: 3 }; x.kcal = Math.round(exKcal(p, d, t, x.min, x.km)); } });
+    const exM = items.reduce((s, x) => s + (x.min || 0), 0), exK = items.reduce((s, x) => s + (x.kcal || 0), 0);
     const sl = rec && rec.sleep != null ? rec.sleep : (p.sleepDef != null ? p.sleepDef : 480), rest = Math.max(0, 1440 - sl - exM);
     const bmm = bm ? bm.v / 1440 : 0;
     return { exK, exM, sl, rest, slK: sl * SLEEPF * bmm, restK: rest * RESTF * bmm, total: exK + (sl * SLEEPF + rest * RESTF) * bmm, bm, items };

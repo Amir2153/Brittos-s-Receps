@@ -134,24 +134,33 @@
     } else return;
     ['kcal', 'prot', 'carb', 'fat'].forEach(x => { g[x] = String(Math.max(0, Math.round(v[x]))); });
   }
+  function kidKcal(age, F) {
+    const a = Math.max(1, Math.min(18, Math.round(age || 0)));
+    const TF = [900, 1000, 1200, 1200, 1200, 1400, 1400, 1400, 1600, 1600, 1800, 1800, 2000, 2000, 2000, 2000, 2000, 2000];
+    const TM = [900, 1000, 1400, 1400, 1400, 1600, 1600, 1600, 1800, 1800, 2000, 2200, 2200, 2400, 2600, 2800, 2800, 2800];
+    return (F ? TF : TM)[a - 1];
+  }
+  window.kidKcal = kidKcal;
   function genFor(p, r) {
     const b = lastBio(p) || {}, age = ageOf(p), sexo = b.sexo || p.sexo || 'M', peso = b.peso || num(p.peso), lbm = b.magra || (peso && b.gord ? peso * (1 - b.gord / 100) : 0);
     let tmb = b.tmb || (lbm ? 370 + 21.6 * lbm : 0);
     if (!tmb && peso && b.alt && age) tmb = 10 * peso + 6.25 * b.alt - 5 * age + (sexo === 'F' ? -161 : 5);
-    if (!tmb) return 'sem bioimpedância (peso e massa magra ou taxa basal)';
     const kid = age != null && age < 18, obj = kid ? 'crianca' : objOf(p);
+    /* crianças: abaixo de 7 anos (ou sem bioimpedância) pela tabela de calorias por idade das Diretrizes Alimentares dos EUA 2020–2025 (atividade moderada) */
+    const sx0 = b.sexo || p.sexo, dga = kid ? (sx0 ? kidKcal(age, sx0 === 'F') : (kidKcal(age, true) + kidKcal(age, false)) / 2) : 0, byAge = kid && (age < 7 || !tmb);
+    if (!tmb && !kid) return age == null ? 'sem bioimpedância e sem data de nascimento' : 'sem bioimpedância (peso e massa magra ou taxa basal)';
     let exAvg = 0; if (!kid && window.burnedDay) { let n = 0; for (let i = 1; i <= 14; i++) { const bu = burnedDay(p, addDays(todayIso(), -i)); if (bu) { exAvg += bu.exK; n++; } } exAvg = n ? exAvg / 14 : 0; }
-    const tdee = kid ? tmb * 1.6 : tmb * 1.22 + exAvg; /* mesmo modelo do Diário: sono 0,95 + acordado 1,35 da basal, mais a média de exercício das 2 últimas semanas */
-    let kcal = obj === 'perda' ? tdee - 500 : obj === 'massa' ? tdee + 300 : obj === 'recomp' ? tdee - 250 : tdee;
+    const tdee = kid ? (byAge ? dga : Math.max(dga * 0.8, Math.min(dga * 1.25, tmb * 1.6))) : tmb * 1.22 + exAvg; /* mesmo modelo do Diário: sono 0,95 + acordado 1,35 da basal, mais a média de exercício das 2 últimas semanas */
+    let kcal = obj === 'perda' || obj === 'gordura' ? tdee - 500 : obj === 'massa' ? tdee + 300 : obj === 'recomp' ? tdee - 250 : tdee;
     if (!kid) kcal = Math.max(kcal, sexo === 'F' ? 1200 : 1500, tmb);
     const g = r.g, L = x => locked(p.id, x);
     if (L('kcal')) kcal = num(g.kcal);
-    let prot = kid ? Math.max((age < 14 ? 0.95 : 0.85) * peso, kcal * 0.15 / 4) : (lbm || peso * 0.75) * (obj === 'perda' ? 2.2 : obj === 'recomp' ? 2.2 : obj === 'massa' ? 2.0 : 1.6);
+    let prot = kid ? Math.max((age < 4 ? 1.05 : age < 14 ? 0.95 : 0.85) * (peso || 0), kcal * 0.15 / 4) : (lbm || peso * 0.75) * (obj === 'perda' || obj === 'gordura' ? 2.2 : obj === 'recomp' ? 2.2 : obj === 'massa' ? 2.0 : 1.6);
     if (L('prot')) prot = num(g.prot);
-    let fat = kcal * (kid ? 0.30 : obj === 'manter' ? 0.30 : 0.27) / 9; if (L('fat')) fat = num(g.fat);
+    let fat = kcal * (kid ? (age < 4 ? 0.35 : 0.30) : obj === 'manter' ? 0.30 : 0.27) / 9; if (L('fat')) fat = num(g.fat);
     let carb = Math.max(0, (kcal - prot * 4 - fat * 9) / 4);
     if (L('carb')) { carb = num(g.carb); if (!L('fat')) fat = Math.max(0, (kcal - prot * 4 - carb * 4) / 9); else if (!L('kcal')) kcal = prot * 4 + carb * 4 + fat * 9; }
-    const agua = kid ? (age < 9 ? 1700 : age < 14 ? (sexo === 'F' ? 2100 : 2400) : (sexo === 'F' ? 2300 : 3300)) : Math.min(4000, Math.round(35 * peso / 50) * 50);
+    const agua = kid ? (age < 4 ? 1300 : age < 9 ? 1700 : age < 14 ? (sexo === 'F' ? 2100 : 2400) : (sexo === 'F' ? 2300 : 3300)) : Math.min(4000, Math.round(35 * peso / 50) * 50);
     const set = (x, v) => { if (!L(x)) g[x] = String(Math.round(v)); };
     set('kcal', kcal); set('prot', prot); set('fat', fat); set('carb', carb); set('agua', agua);
     if (!L('fiber')) g.fiber = String(Math.round(kcal / 1000 * 14));
@@ -242,7 +251,7 @@
         (T[1] ? '<div class="gobf"><label><small>' + T[1] + '</small><span><input class="inp sm" type="text" inputmode="decimal" data-i="gobv" data-v="' + i + '" value="' + (g.v != null ? String(g.v).replace('.', ',') : '') + '"> ' + T[2] + '</span></label><label><small>até</small><input class="inp sm" type="date" data-i="gobd" data-v="' + i + '" value="' + esc(g.until || '') + '"></label></div>' : '') +
         '<p class="gobm' + (c.c ? ' f' + c.c : '') + '">' + (c.c ? '<i></i>' : '') + esc(c.msg) + '</p></div>'; };
     return '<section class="card gobs"><h3>' + ic('target', 'sm') + ' Metas de ' + esc(p.name) + '</h3><p class="hint">A ordem diz o que vem primeiro. ' + ic('swap', 'sm') + ' sugere valor e data pela última bioimpedância; a cor diz se a data é viável (verde), apertada (amarelo) ou difícil demais (vermelho). A principal vale também na tabela de Metas de todos e guia o Diário.</p>' +
-      (L.length ? L.map(row).join('') : '<p class="empty">Nenhuma meta ainda.</p>') + '<div class="btnrow"><button type="button" class="btn sm" data-a="gobadd">' + ic('plus', 'sm') + ' Adicionar meta</button></div></section>';
+      (L.length ? L.map(row).join('') : '<p class="empty">Nenhuma meta ainda.</p>') + '<div class="btnrow">' + (L.length ? '<button type="button" class="btn sm pri" data-a="gobsave">' + ic('check', 'sm') + ' Salvar metas</button>' : '') + '<button type="button" class="btn sm" data-a="gobadd">' + ic('plus', 'sm') + ' Adicionar meta</button></div></section>';
   }
   const gP = () => window.selP && selP();
   ACT.gobadd = function () { const p = gP(); if (!p) return; p.objs = p.objs || []; const g = { t: p.objs.length ? 'massa' : (ageOf(p) != null && ageOf(p) < 18 ? 'crianca' : 'recomp') }; goalSuggest(p, g); p.objs.push(g); save(); rerender(); };
@@ -250,8 +259,12 @@
   ACT.gobmv = function (b) { const p = gP(), l = p.objs, i = +b.dataset.v, j = i + +b.dataset.d; if (j < 0 || j >= l.length) return; const t = l[i]; l[i] = l[j]; l[j] = t; save(); rerender(); };
   ACT.gobsug = function (b) { const p = gP(), g = p.objs[+b.dataset.v]; if (!goalSuggest(p, g)) { toast('Suba a bioimpedância de ' + p.name + ' primeiro.'); return; } save(); rerender(); };
   INP.gobt = function (t) { const p = gP(), g = p.objs[+t.dataset.v]; g.t = t.value; delete g.v; goalSuggest(p, g); save(); rerender(); };
-  INP.gobv = function (t, e) { if (e && e.type !== 'change') return; const p = gP(), g = p.objs[+t.dataset.v], v = parseFloat(t.value.replace(',', '.')); if (isFinite(v)) g.v = v; else delete g.v; save(); rerender(); };
-  INP.gobd = function (t, e) { if (e && e.type !== 'change') return; const p = gP(), g = p.objs[+t.dataset.v]; g.until = t.value || undefined; save(); rerender(); };
+  function gobMsg(t, p, g) { const box = t.closest('.gobj'), m = box && box.querySelector('.gobm'); if (!m) return; const c = goalCalc(p, g); m.className = 'gobm' + (c.c ? ' f' + c.c : ''); m.innerHTML = (c.c ? '<i></i>' : '') + esc(c.msg); }
+  INP.gobv = function (t) { const p = gP(), g = p.objs[+t.dataset.v], v = parseFloat(t.value.replace(',', '.')); if (isFinite(v)) g.v = v; else delete g.v; save(); gobMsg(t, p, g); };
+  INP.gobd = function (t) { const p = gP(), g = p.objs[+t.dataset.v]; if (t.value) g.until = t.value; else delete g.until; save(); gobMsg(t, p, g); };
+  ACT.gobsave = function () { $$('[data-i="gobv"],[data-i="gobd"]').forEach(t => { (t.dataset.i === 'gobv' ? INP.gobv : INP.gobd)(t); }); save(); rerender(); toast('Metas salvas.'); };
+  /* antes de qualquer toque num botão, grava o que estiver nos campos de meta (no celular a data às vezes ainda não disparou "change") */
+  document.addEventListener('pointerdown', e => { const b = e.target.closest && e.target.closest('[data-a]'); if (!b || !$('.gobs')) return; $$('[data-i="gobv"],[data-i="gobd"]').forEach(t => { try { (t.dataset.i === 'gobv' ? INP.gobv : INP.gobd)(t); } catch (x) {} }); }, true);
   const _sm2 = screenMetas;
   screenMetas = function () { const p = gP(), h = _sm2.apply(this, arguments); if (!p) return h; const i = h.indexOf('<div class="seg'); return i >= 0 ? h.slice(0, i) + goalsCard(p) + h.slice(i) : goalsCard(p) + h; };
 

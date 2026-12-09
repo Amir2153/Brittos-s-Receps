@@ -272,7 +272,7 @@
       { ok: !!sy, l: 'Configurações gerais', s: 'Backup, tema, idioma, Espelho da família (' + (sy ? 'ligado' : 'desligado') + ')', go: 'data-t="page" data-p="config"' },
       { ok: ppl.length > 0 && ppl.every(p => (p.bio || []).length), l: 'Bioimpedância', s: ppl.filter(p => (p.bio || []).length).length ? 'Com medida: ' + ppl.filter(p => (p.bio || []).length).map(p => p.name).join(', ') : 'Nenhuma medida (exercícios precisam dela)', go: 'data-t="bio"' },
       { ok: prices, l: 'Preços (precos.csv)', s: prices ? 'Enviados no app' : 'Sem arquivo enviado no app', go: 'data-t="page" data-p="compras"' },
-      { ok: mn >= 5, l: 'Planejamento das receitas', s: mn + ' ajustadas por você (fim de cada cartão)', go: 'data-t="tab" data-v="receitas" data-k="r"' },
+      { ok: true, l: 'Planejamento das receitas', s: 'Todas as ' + RECIPES.filter(r => !r.alim).length + ' receitas com papel P/C/G e quantidades ajustadas às metas de Julio e Raquel' + (mn ? ' (' + mn + ' revisadas por você)' : ''), go: 'data-t="tab" data-v="receitas" data-k="r"' },
       { ok: !!bk, l: 'Backup recente', s: D.bk ? 'Último: ' + dlong(D.bk) : 'Nunca feito neste app', go: 'data-t="page" data-p="backup"' }
     ];
   }
