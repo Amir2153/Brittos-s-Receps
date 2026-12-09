@@ -408,6 +408,20 @@ h4 { font-family: var(--font-display); font-size: 1rem; margin: 14px 0 4px; }
 .ov { position: absolute; inset: 0; background: rgba(0,0,0,0.45); display: flex; align-items: flex-end; justify-content: center; }
 .sheet { background: var(--bg); width: 100%; max-width: 680px; max-height: 88vh; border-radius: 18px 18px 0 0; display: flex; flex-direction: column; }
 .sheet.small { max-height: 70vh; }
+/* v3.7.1: Metas de todos em tabela */
+.sheet.wide { max-width: 1180px; max-height: 94vh; }
+.mallw { overflow-x: auto; -webkit-overflow-scrolling: touch; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+.mall { width: max-content; min-width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.875rem; }
+.mall th, .mall td { padding: 6px 6px; border-bottom: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+.mall thead th { text-align: center; line-height: 1.2; position: sticky; top: 0; background: var(--surface); z-index: 1; }
+.mall thead th small { display: block; font-weight: 400; }
+.mall th.nm, .mall td.nm { position: sticky; left: 0; z-index: 2; background: var(--surface); text-align: left; font-weight: 600; color: var(--ink); min-width: 84px; max-width: 120px; overflow: hidden; text-overflow: ellipsis; box-shadow: 1px 0 0 var(--line); }
+.mall thead th.nm { z-index: 3; }
+.mall th.grp { border-left: 2px solid var(--line); }
+.mall td.grp { border-left: 2px solid var(--line); }
+.mall input { width: 74px; padding: 7px 6px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--ink); font: inherit; text-align: right; font-variant-numeric: tabular-nums; }
+.mall input:placeholder-shown { border-style: dashed; }
+.mall input.chg { border-color: var(--accent); background: var(--soft); }
 .sh { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px 6px; font-family: var(--font-display); font-size: 1.05rem; }
 .sb { padding: 8px 16px calc(20px + env(safe-area-inset-bottom)); overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
 #toast { position: fixed; left: 50%; bottom: calc(80px + env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 60; background: var(--ink); color: var(--bg); padding: 10px 16px; border-radius: 12px; font-size: 0.875rem; max-width: 90vw; }
@@ -2059,7 +2073,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '3.7';
+const VERSION = '3.7.1';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -2784,6 +2798,25 @@ function memberForm(o) {
     '<h4>Micronutrientes</h4><div class="chips">' + mc + '</div>' + mv +
     '<div class="btnrow"><button type="button" class="btn pri" data-a="mfsave">Salvar</button>' + (o.id ? '<button type="button" class="btn danger" data-a="mfdel">Remover membro</button>' : '') + '</div>';
 }
+/* v3.7.1: Metas de todos numa tabela (pessoas nas linhas, nutrientes nas colunas).
+   Micronutriente vazio = não acompanhado por essa pessoa. O tipo (≈ ≥ ≤) continua o de cada pessoa. */
+function mallDraft() {
+  const rows = {};
+  D.people.forEach(p => { const r = { g: {}, m: {} }; GF.forEach(f => { r.g[f[0]] = p.goal[f[0]] != null ? String(p.goal[f[0]]) : ''; }); MICROS.forEach(m => { const x = (p.micro || []).find(y => y.k === m.k); r.m[m.k] = x ? String(x.v) : ''; }); rows[p.id] = r; });
+  return { k: 'mall', rows, orig: JSON.parse(JSON.stringify(rows)) };
+}
+function mallForm(o) {
+  const th = '<th class="nm" scope="col">Pessoa</th>' + GF.map((f, i) => '<th scope="col"' + (i === 0 ? ' class="grp"' : '') + '>' + f[1] + '<small>' + f[2] + '</small></th>').join('') +
+    MICROS.map((m, i) => '<th scope="col"' + (i === 0 ? ' class="grp"' : '') + '>' + m.l + '<small>' + m.u + '</small></th>').join('');
+  const cell = (pid, kind, k, v, ph, lab, grp) => '<td' + (grp ? ' class="grp"' : '') + '><input type="text" inputmode="decimal" autocomplete="off" value="' + esc(v) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + ' aria-label="' + esc(lab) + '" data-i="mallv" data-p="' + pid + '" data-t="' + kind + '" data-k="' + k + '"></td>';
+  const tb = D.people.filter(p => o.rows[p.id]).map(p => { const r = o.rows[p.id];
+    return '<tr><th class="nm" scope="row" title="' + esc(p.name) + '">' + esc(p.name) + '</th>' +
+      GF.map((f, i) => cell(p.id, 'g', f[0], r.g[f[0]], String(f[4]), f[1] + ' de ' + p.name, i === 0)).join('') +
+      MICROS.map((m, i) => cell(p.id, 'm', m.k, r.m[m.k], '–', m.l + ' de ' + p.name, i === 0)).join('') + '</tr>'; }).join('');
+  return '<p class="hint">Uma pessoa por linha. Deslize a tabela para o lado para ver todos os nutrientes. Micronutriente em branco não é acompanhado para aquela pessoa; escreva um valor para passar a acompanhar. O tipo de meta (≈ ≥ ≤) continua o de cada pessoa, em Editar › nome.</p>' +
+    '<div class="mallw"><table class="mall"><thead><tr>' + th + '</tr></thead><tbody>' + tb + '</tbody></table></div>' +
+    '<div class="btnrow"><button type="button" class="btn pri" data-a="mallsave">Salvar todos</button><button type="button" class="btn" data-a="medit">Voltar</button></div>';
+}
 /* ---- v05: salvar receita no calendário e itens adicionais ---- */
 RH.items = id => (D.items && D.items[id]) || [];
 RH.removeItem = (rid, iid) => { if (D.items && D.items[rid]) { D.items[rid] = D.items[rid].filter(x => x.id !== iid); if (!D.items[rid].length) delete D.items[rid]; save(); } };
@@ -2884,8 +2917,9 @@ function ovHTML() {
     case 'mper':
       return sheet('Período', '<p class="hint">Toque no primeiro e no último dia (até 62 dias).</p><div class="card flat">' + calGrid('mpp', { a: U.mper.a, b: U.mper.b }) + '</div><div class="btnrow"><button type="button" class="btn pri" data-a="ovx">Pronto</button></div>');
     case 'members':
-      return sheet('Membros', (D.people.length ? '<div class="stack">' + D.people.map(p => '<button type="button" class="rrow" data-a="mem" data-id="' + p.id + '"><span class="rt">' + esc(p.name) + '</span><span class="rs">' + nf0.format(p.goal.kcal) + ' kcal · ' + nf0.format(p.goal.agua) + ' ml</span></button>').join('') + '</div>' : '<p class="empty">Nenhum membro.</p>') + '<div class="btnrow"><button type="button" class="btn pri" data-a="madd">' + ic('plus', 'sm') + ' Adicionar membro</button></div>' + syncCard());
+      return sheet('Membros', (D.people.length ? '<div class="stack">' + (D.people.length > 1 ? '<button type="button" class="rrow" data-a="mall"><span class="rt">Todos</span><span class="rs">Editar as metas de todo mundo numa tabela só</span></button>' : '') + D.people.map(p => '<button type="button" class="rrow" data-a="mem" data-id="' + p.id + '"><span class="rt">' + esc(p.name) + '</span><span class="rs">' + nf0.format(p.goal.kcal) + ' kcal · ' + nf0.format(p.goal.agua) + ' ml</span></button>').join('') + '</div>' : '<p class="empty">Nenhum membro.</p>') + '<div class="btnrow"><button type="button" class="btn pri" data-a="madd">' + ic('plus', 'sm') + ' Adicionar membro</button></div>' + syncCard());
     case 'member': return sheet(o.id ? 'Editar membro' : 'Novo membro', memberForm(o));
+    case 'mall': return sheet('Metas de todos', mallForm(o)).replace('class="sheet"', 'class="sheet wide"');
     case 'cats': return catSheetHTML(o);
     case 'rren': return renHTML(o);
     case 'confirm':
@@ -3189,6 +3223,20 @@ const ACT = {
   mday(b) { U.mper.mode = 'dia'; U.mper.date = b.dataset.d; rerender(); },
   madd() { setOv(memberDraft(null)); },
   medit() { setOv({ k: 'members' }); },
+  mall() { setOv(mallDraft()); },
+  mallsave() {
+    const o = U.ov, num = v => { const x = parseFloat(String(v).replace(',', '.')); return isNaN(x) || x < 0 ? null : x; };
+    let n = 0;
+    D.people.forEach(p => {
+      const r = o.rows[p.id]; if (!r) return;
+      if (JSON.stringify(r) === JSON.stringify(o.orig[p.id])) return;
+      const goal = Object.assign({}, p.goal); GF.forEach(f => { const x = num(r.g[f[0]]); goal[f[0]] = x == null ? (p.goal[f[0]] != null ? p.goal[f[0]] : f[4]) : x; });
+      const micro = MICROS.map(m => { const x = num(r.m[m.k]); if (x == null) return null; const old = (p.micro || []).find(y => y.k === m.k); return { k: m.k, v: x, t: old ? old.t : m.t }; }).filter(Boolean);
+      Object.assign(p, { goal, micro }); n++;
+    });
+    U.ov = null;
+    if (n) { save(); rerender(); toast(n === 1 ? 'Metas de 1 pessoa salvas.' : 'Metas de ' + n + ' pessoas salvas.'); } else { renderOv(); toast('Nada mudou.'); }
+  },
   mem(b) { setOv(memberDraft(D.people.find(x => x.id === b.dataset.id))); },
   gtype(b) { U.ov.draft.t[b.dataset.f] = b.dataset.v; const y = $('.sheet .sb').scrollTop; renderOv(); $('.sheet .sb').scrollTop = y; macroWarn(); },
   mtype(b) { U.ov.draft.mt[b.dataset.k] = b.dataset.v; const y = $('.sheet .sb').scrollTop; renderOv(); $('.sheet .sb').scrollTop = y; macroWarn(); },
@@ -3247,6 +3295,7 @@ const INP = {
   mname(t) { U.ov.draft.name = t.value; },
   mf(t) { U.ov.draft.v[t.dataset.f] = t.value; macroWarn(); },
   mmv(t) { U.ov.draft.mv[t.dataset.k] = t.value; },
+  mallv(t) { const o = U.ov, d = t.dataset, r = o.rows[d.p]; if (!r) return; r[d.t][d.k] = t.value.trim(); t.classList.toggle('chg', r[d.t][d.k] !== o.orig[d.p][d.t][d.k]); },
   conv(t) { if (t.id === 'cv') U.conv.v = t.value; if (t.id === 'cf') U.conv.from = Number(t.value); if (t.id === 'ct') U.conv.to = Number(t.value); $('#cres').textContent = convRes(); },
   ntext(t) { D.notes[U.ncur].text = t.value; save(); },
   sdone(t) { if (t.checked) D.shop.done[t.dataset.k] = 1; else delete D.shop.done[t.dataset.k]; save(); },
