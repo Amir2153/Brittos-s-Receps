@@ -276,7 +276,8 @@
     { id: 'bilis',    per: 4,  y: 1,   moist: 15, n: BILIS_N,     label: 'ikan bilis', name: 'Ikan bilis (anchova seca)', sub: 'sem cabeça, escaldada e seca' },
     { id: 'vinagre',  per: 3,  y: 1,   moist: 94, n: VINEGAR_N,   label: 'vinagre',  name: 'Vinagre branco (sirka)', sub: '' },
     { id: 'limao',    per: 5,  y: 1,   moist: 90, n: LIME_N,      label: 'limão',    name: 'Suco de limão (nimbu)', sub: 'só no final' },
-    { id: 'coentro',  per: 5,  y: 1,   moist: 92, n: CORI_N,      label: 'coentro',  name: 'Coentro fresco (dhania)', sub: 'picado, só no final' }
+    { id: 'coentro',  per: 5,  y: 1,   moist: 92, n: CORI_N,      label: 'coentro',  name: 'Coentro fresco (dhania)', sub: 'picado, só no final' },
+    { id: 'amendoim', per: 15, y: 1,   moist: 2,  n: NUT.amendoim, label: 'amendoim', name: 'Amendoim torrado sem sal (kacang)', sub: 'picado grosso, só no final' }
   ];
   const VEG = ['cenoura', 'ervilha', 'repolho', 'pimentao', 'kangkung', 'tomate'];
 
@@ -489,6 +490,7 @@
     if (x.scallion) fin.push('<li>Fora do fogo, junte o verde da cebolinha' + (x.coentro ? ' e o coentro (' + nf0.format(x.coentro) + ' g)' : '') + '.</li>');
     else if (x.coentro) fin.push('<li>Fora do fogo, junte o coentro (' + nf0.format(x.coentro) + ' g).</li>');
     if (x.limao) fin.push('<li>Esprema o limão (' + nf0.format(x.limao) + ' g) por cima e misture.</li>');
+    if (on('amendoim')) fin.push('<li>Amendoim torrado picado (' + nf0.format(x.amendoim) + ' g) por cima, na hora de servir: misturado antes, amolece.</li>');
     fin.push('<li>Prove antes de pensar em sal: o molho de soja já traz o sódio. Falta sabor? Mais limão, mais pimenta ou mais cebolinha, nunca mais sal.</li>');
     fin.push('<li>Sirva na hora. Sobras: esfrie em até 1 hora, guarde na geladeira por no máximo 1 dia e reaqueça uma vez só, até ferver de quente por dentro.</li>');
     s.push({ id: 'servir', title: 'Finalizar e servir', body: '<ul>' + fin.join('') + '</ul>' });
@@ -520,6 +522,8 @@
       groups: [
         { id: 'prot', title: 'Proteína', hint: 'Marque quantas quiser. “Nenhum” desmarca todas as caixas.', noneChip: 'Nenhum',
           items: [{ id: 'frango', label: 'Frango' }, { id: 'ovo', label: 'Ovo' }, { id: 'camarao', label: 'Camarão' }] },
+        { id: 'croc', title: 'Crocante', hint: 'Amendoim torrado picado por cima: crocância, gordura boa e um pouco mais de proteína (15 g por porção = 4 g de proteína).',
+          items: [{ id: 'amendoim', label: 'Amendoim' }] },
         { id: 'trad', title: 'Tradicional chinês (tipo Yangzhou)', hint: 'Ovo, camarão, cenoura e ervilha, com cebolinha: o clássico dos restaurantes chineses.', all: 'Montar esta variação', none: 'Limpar',
           items: [{ id: 'ovo', label: 'Ovo' }, { id: 'camarao', label: 'Camarão' }, { id: 'cenoura', label: 'Cenoura' }, { id: 'ervilha', label: 'Ervilha' }] },
         { id: 'malay', title: 'Malaio (nasi goreng kampung)', hint: 'Ovo, ikan bilis, kangkung, cebola e pimenta. É a mais salgada: combine com molho de soja Suave.', all: 'Montar esta variação', none: 'Limpar',

@@ -319,7 +319,8 @@
   function kidComp(p, n, gr, share) {
     const g = p.goal || {}, kc = Number(g.kcal) || 0; if (!kc) return null;
     const eat = k => (n[k] || 0) * gr / 100, need = { carb: (Number(g.carb) || 0) * share - eat('carb'), prot: (Number(g.prot) || 0) * share - eat('prot'), fat: (Number(g.fat) || 0) * share - eat('fat') };
-    const k = need.carb > 10 ? 'carb' : need.prot > 6 ? 'prot' : null; if (!k) return { ok: true, need };
+    const rp = (Number(g.prot) || 0) * share > 0 ? eat('prot') / ((Number(g.prot) || 0) * share) : 1, rc = (Number(g.carb) || 0) * share > 0 ? eat('carb') / ((Number(g.carb) || 0) * share) : 1;
+    const k = need.prot > 6 && rp <= rc ? 'prot' : need.carb > 10 ? 'carb' : need.prot > 6 ? 'prot' : null; if (!k) return { ok: true, need };
     const A = window.PLAN_API; if (!A) return { need, k, opts: [] };
     const opts = A.items().filter(it => !it.simple && A.alimIt(it)).map(it => { const m = A.nutOf(it.key); const dns = (m[k] || 0) / 100; if (dns < (k === 'carb' ? 0.1 : 0.08) || !(m.kcal > 0)) return null;
       const gq = Math.min(300, need[k] / dns), score = (m[k] * (k === 'carb' ? 4 : 4)) / m.kcal; return { it, g: Math.round(gq / 5) * 5, score: score + Math.random() * 0.15 }; }).filter(Boolean).sort((a, b) => b.score - a.score).slice(0, 12).sort(() => Math.random() - 0.5).slice(0, 3);
@@ -327,18 +328,18 @@
   }
   function compHTML(r, gramsOf, share, title) {
     const st = stateOf(r), n = st.sgN || {}; if (!(n.kcal > 0)) return '';
-    const kids = (D.people || []).filter(isKid); if (!kids.length) return '';
+    const kids = (D.people || []).filter(p => p.goal && Number(p.goal.kcal) > 0); if (!kids.length) return '';
     const out = kids.map(p => { const gr = gramsOf(p); if (!(gr > 0)) return ''; const c = kidComp(p, n, gr, share); if (!c || c.ok) return '';
       const nm = c.k === 'carb' ? 'carboidrato' : 'proteína';
-      return '<div class="kcomp"><b>' + xesc(p.name) + '</b> (' + nf0.format(gr) + ' g do prato): faltam <b>' + nf0.format(c.need[c.k]) + ' g de ' + nm + '</b> nesta refeição.' + (c.opts.length ? ' Complemento: ' + c.opts.map(o => '<button type="button" class="kopt" data-a="open" data-id="' + o.it.id + '">' + xesc(o.it.short || o.it.label) + ' ' + nf0.format(o.g) + ' g</button>').join(' ') : '') + '</div>'; }).join('');
+      return '<div class="kcomp"><b>' + xesc(p.name) + '</b> (' + nf0.format(gr) + ' g do prato): faltam <b>' + nf0.format(c.need[c.k]) + ' g de ' + nm + '</b> nesta refeição' + (c.k === 'prot' ? ' (ponha na receita, ou coma mais proteína em outra refeição do dia)' : '') + '.' + (c.opts.length ? ' Complemento: ' + c.opts.map(o => '<button type="button" class="kopt" data-a="open" data-id="' + o.it.id + '">' + xesc(o.it.short || o.it.label) + ' ' + nf0.format(o.g) + ' g</button>').join(' ') : '') + '</div>'; }).join('');
     return out ? '<div class="kbox"><p class="kh">' + title + '</p>' + out + '</div>' : '';
   }
   const _mxb = mxBoxHTML;
   mxBoxHTML = function (r, st, c) {
     let h = _mxb.apply(this, arguments); if (!h) return h;
-    const g = mxState(r), who = g.who || [], kids = (D.people || []).filter(p => isKid(p) && who.length && who.indexOf(p.name) < 0);
+    const g = mxState(r), who = g.who || [], kids = (D.people || []).filter(p => p.goal && Number(p.goal.kcal) > 0);
     if (kids.length) { const n = st.sgN || {}, kd = (n.kcal || 0) / 100;
-      h += compHTML(r, p => kd > 0 ? (Number(p.goal.kcal) || 0) * 0.35 / kd : 0, 0.35, 'Ajuste para as crianças (estimativa no almoço; a quantidade de cada um fica na Sugestão)'); }
+      h += compHTML(r, p => kd > 0 ? (Number(p.goal.kcal) || 0) * 0.35 / kd : 0, 0.35, 'O que ainda falta para cada um (estimativa no almoço; a quantidade de cada um fica na Sugestão)'); }
     return h;
   };
   const _rs = renderSug;
@@ -346,7 +347,7 @@
     _rs.apply(this, arguments);
     const el = views[r.id], out = el && $('[data-x="sgout"]', el), g = sgState(r); if (!out || !g.show) return;
     const s = sgCalc(r), rows = s.rows; const map = {}; rows.forEach(x => { if (x.on) map[x.name] = x.gr; });
-    const h = compHTML(r, p => map[p.name] || 0, s.meal[2], 'Complemento para as crianças');
+    const h = compHTML(r, p => map[p.name] || 0, s.meal[2], 'Complemento por pessoa');
     if (h) out.insertAdjacentHTML('beforeend', h);
   };
 

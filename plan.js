@@ -189,34 +189,48 @@
     NK.forEach(q => { BAL.wAcc[q] += pick.sc.mn[q]; BAL.wTgt[q] += G[q] * sh; });
     return pick.m;
   }
-  function genAll() {
-    const P = PD(), start = projStart(), days = U.proj.days, h = histMap(start), plan = [];
-    const G = famGoal(); BAL = null;
-    if (G) { BAL = { G, wAcc: { kcal: 0, prot: 0, carb: 0, fat: 0 }, wTgt: { kcal: 0, prot: 0, carb: 0, fat: 0 } };
-      /* acumulado da semana antes de hoje */
-      const ws = weekStart(start); for (let d = ws; d < start; d = addDays(d, 1)) { const lg = loggedDay(d); if (lg) NK.forEach(k => { BAL.wAcc[k] += lg[k]; BAL.wTgt[k] += G[k]; }); else entryKeysByMeal(d).forEach((ks, mi) => { if (ks.length) { const mn = mealNut(ks, mi, G); NK.forEach(k => { BAL.wAcc[k] += mn[k]; BAL.wTgt[k] += G[k] * SHARE[mi]; }); } }); } }
-    for (let i = 0; i < days; i++) {
-      const d = addDays(start, i), ctx = { h, day: [] };
-      if (i > 0 && weekStart(d) === d && BAL) { BAL.wAcc = { kcal: 0, prot: 0, carb: 0, fat: 0 }; BAL.wTgt = { kcal: 0, prot: 0, carb: 0, fat: 0 }; }
-      const dm = dayMeals(d), ids = dm.map(m => m.id);
-      const meals = dm.map(m => balMeal(miOf(m.id), d, ctx, m.id, shareOf(m.id, ids)));
+  /* v4.6: a Projeção guarda o plano por dia (PD().projD[data]); a janela visível (U.proj.from, U.proj.days) só escolhe quais dias mostrar.
+     Dia salvo ou editado continua igual ao sair e voltar; só os dias que ainda não têm plano são gerados. */
+  const sigD = d => dayMeals(d).map(m => m.id + ':' + m.n).join(',');
+  function genDates(dates, P) {
+    dates = dates.slice().sort(); if (!dates.length) return;
+    const h = histMap(dates[0]), G = famGoal(); BAL = null;
+    const initBal = first => { BAL = { G, wAcc: { kcal: 0, prot: 0, carb: 0, fat: 0 }, wTgt: { kcal: 0, prot: 0, carb: 0, fat: 0 } };
+      const ws = weekStart(first); for (let d = ws; d < first; d = addDays(d, 1)) { const pd = P.projD[d], lg = d < todayIso() ? loggedDay(d) : null;
+        if (lg) NK.forEach(k => { BAL.wAcc[k] += lg[k]; BAL.wTgt[k] += G[k]; });
+        else if (pd && pd.meals) { try { const dt = dayTotal(pd, G); NK.forEach(k => { BAL.wAcc[k] += dt[k] || 0; BAL.wTgt[k] += G[k]; }); } catch (e) {} }
+        else entryKeysByMeal(d).forEach((ks, mi) => { if (ks.length) { const mn = mealNut(ks, mi, G); NK.forEach(k => { BAL.wAcc[k] += mn[k]; BAL.wTgt[k] += G[k] * SHARE[mi]; }); } }); } };
+    let wk = null;
+    dates.forEach(d => {
+      if (G && weekStart(d) !== wk) { wk = weekStart(d); initBal(d); }
+      const ctx = { h, day: [] }, dm = dayMeals(d), ids = dm.map(m => m.id), old = P.projD[d];
+      const meals = dm.map(m => { const om = old && old.meals && old.meals.find(x => x.k === m.id); if (om) { om.items.forEach(x => { if (x.key) ctx.day.push(x.key); }); return om; } return balMeal(miOf(m.id), d, ctx, m.id, shareOf(m.id, ids)); });
       meals.forEach(m => m.items.forEach(x => { if (x.key) (h[x.key] = h[x.key] || []).push(d); }));
-      plan.push({ date: d, meals });
-    }
-    P.proj = { start, days, meals: mealSig(start, days), plan }; save();
+      P.projD[d] = Object.assign(old || {}, { date: d, meals, sig: sigD(d) });
+    });
   }
+  function winDates() { const st = projStart(), n = Math.max(1, Math.min(14, U.proj.days || 3)), a = []; for (let i = 0; i < n; i++) a.push(addDays(st, i)); return a; }
+  function projD() {
+    const P = PD();
+    if (!P.projD || typeof P.projD !== 'object') { P.projD = {}; if (P.proj && P.proj.plan) P.proj.plan.forEach(pd => { if (pd && pd.meals && pd.date) P.projD[pd.date] = pd; }); }
+    if (P.proj) delete P.proj;
+    return P.projD;
+  }
+  function genAll() { const P = PD(), M = projD(), t = todayIso(); winDates().forEach(d => { if (d >= t) delete M[d]; }); curPlan(); save(); }
   function curPlan() {
-    const P = PD(), pr = P.proj;
-    if (!pr || pr.start !== projStart() || pr.days !== U.proj.days || pr.meals !== mealSig(projStart(), U.proj.days) || !pr.plan || pr.plan.some(x => !x.meals)) genAll();
-    return P.proj.plan;
+    const P = PD(), M = projD(), ds = winDates();
+    const miss = ds.filter(d => { const x = M[d]; return !x || !x.meals || x.meals.some(m => !m || !m.items) || x.sig !== sigD(d); });
+    if (miss.length) { genDates(miss, P); const lim = addDays(todayIso(), -60); Object.keys(M).forEach(d => { if (d < lim) delete M[d]; }); save(); }
+    return ds.map(d => M[d]);
   }
+  window.PROJ_DAY = d => projD()[d] || null;
   /* v41: refeições editáveis (as mesmas do Registro), fatia de cada uma normalizada no dia, e data de início da Projeção */
   function mLabel(k) { const c = D.mealcfg || {}, f = l => (l || []).find(x => x.id === k); let m = f(c.perm); if (!m && c.days) for (const d in c.days) { m = f(c.days[d]); if (m) break; } return m ? m.n : (MSH[ML.indexOf(k)] || k); }
   function miOf(k) { const i = ML.indexOf(k); if (i >= 0) return i; const n = norm(mLabel(k) || ''); return /caf/.test(n) ? 0 : /almoc/.test(n) ? 1 : /jant|ceia/.test(n) ? 2 : 3; }
   function dayMeals(d) { return window.mealsFor ? mealsFor(d) : ML.map((id, i) => ({ id, n: MSH[i] })); }
   function shareOf(k, ids) { const tot = ids.reduce((s, id) => s + SHARE[miOf(id)], 0) || 1; return SHARE[miOf(k)] / tot; }
   function mealSig(start, days) { const a = []; for (let i = 0; i < days; i++) a.push(dayMeals(addDays(start, i)).map(m => m.id + ':' + m.n).join(',')); return a.join('|'); }
-  function projStart() { const s = U.proj.start; return s && s >= todayIso() ? s : todayIso(); }
+  function projStart() { if (!U.proj.from) { if (!U.proj.v46) { U.proj.v46 = 1; let n = 0; try { n = parseInt(localStorage.getItem('rcp.pvis'), 10); } catch (e) {} U.proj.days = n > 0 ? n : (innerWidth >= 1100 ? 7 : 2); } U.proj.from = U.proj.days >= 7 ? weekStart(todayIso()) : todayIso(); } return U.proj.from; }
 
   /* ---- 3.6.2: nutrição na Projeção (metas da família, acumulado do dia e da semana) ---- */
   const NK = ['kcal', 'prot', 'carb', 'fat'];
@@ -424,7 +438,7 @@
           : '<button type="button" class="pnm pempty" data-a="ppick"' + pk + '>Escolher ' + esc((SLOTN[x.slot] || '').toLowerCase()) + '</button>') +
         (o && B ? '<span class="pik">' + g0(o.t.kcal * B.f) + '</span>' : '') +
         '<button type="button" class="iconb sm" data-a="pswap2"' + pk + ' aria-label="Sortear outro">' + ic('swap', 'sm') + '</button></div>' +
-        (o && B ? '<button type="button" class="pgr' + (x.g > 0 ? ' own' : '') + '" data-a="pgram"' + pk + ' title="Mudar a quantidade">' + g0(o.g * B.f) + ' g</button>' +
+        (o && B ? (x.gp && x.gpk === x.key && x.gsum > 0 ? '<button type="button" class="pgr own pgsum" data-a="pajust" data-i="' + i + '" data-j="' + j + '" title="Ajustado por pessoa: toque para mudar">' + g0(x.gsum) + ' g <small>família</small></button><small class="pgpp">' + (D.people || []).filter(p => x.gp[p.id] > 0).map(p => esc(p.name.split(' ')[0]) + ' ' + g0(x.gp[p.id])).join(' · ') + '</small>' : '<button type="button" class="pgr' + (x.g > 0 ? ' own' : '') + '" data-a="pgram"' + pk + ' title="Mudar a quantidade">' + g0(o.g * B.f) + ' g</button>') +
           '<div class="nrw nit"><b>' + nf1.format(o.t.prot * B.f) + '</b><b>' + nf1.format(o.t.carb * B.f) + '</b><b>' + nf1.format(o.t.fat * B.f) + '</b><b>' + g0(B.tg.kcal > 0 ? o.t.kcal * B.f / B.tg.kcal * 100 : 0) + '%</b><b class="nk"></b></div>' : '') + '</div>';
     });
     const miss = need.filter(s => s !== '*' && !cov[s] && !meal.items.some(x => x.slot === s));
@@ -447,7 +461,11 @@
   }
   screenProjecao = function () {
     const P = PD(), plan = curPlan(), G = famGoal(), B = basis(G), st = projStart();
-    let h = '<div class="btnrow"><button type="button" class="btn" data-a="pdays">Dias: <b>' + U.proj.days + '</b> ' + ic('down', 'sm') + '</button><button type="button" class="btn" data-a="pstart">' + ic('cal', 'sm') + ' Começa ' + esc(st === todayIso() ? 'hoje' : dlong(st)) + '</button><button type="button" class="btn" data-a="pregen">' + ic('swap', 'sm') + ' Gerar de novo</button><button type="button" class="btn pri" data-a="paccall">' + ic('save', 'sm') + ' Salvar todos</button></div>' +
+    const ws = weekStart(st), last = addDays(st, plan.length - 1), wl = ws === weekStart(todayIso()) ? 'Esta semana' : ws === addDays(weekStart(todayIso()), 7) ? 'Próxima semana' : ws === addDays(weekStart(todayIso()), -7) ? 'Semana passada' : 'Semana de ' + dmy(ws).slice(0, 5);
+    let h = '<div class="pwk"><button type="button" class="cnav" data-a="pwmove" data-v="-1" aria-label="Dias anteriores">' + ic('left') + '</button><div class="pwkt"><b>' + wl + ' · ' + dmy(ws).slice(0, 5) + ' a ' + dmy(addDays(ws, 6)).slice(0, 5) + '</b>' +
+      (plan.length < 7 || st !== ws ? '<small>Na tela: ' + (plan.length === 1 ? dlong(st) : dlong(st) + ' a ' + dlong(last)) + '</small>' : '') + '</div><button type="button" class="cnav" data-a="pwmove" data-v="1" aria-label="Próximos dias">' + ic('right') + '</button></div>' +
+      '<div class="pwkb"><button type="button" class="btn sm" data-a="pwtoday">Hoje</button><span class="pwkl">Dias na tela</span><div class="seg mini">' + [1, 2, 3, 4, 5, 7].map(n => '<button type="button" data-a="pwvis" data-v="' + n + '" aria-pressed="' + (plan.length === n) + '">' + n + '</button>').join('') + '</div><button type="button" class="btn sm" data-a="pstart">' + ic('cal', 'sm') + ' Ir para…</button></div>' +
+      '<div class="btnrow"><button type="button" class="btn" data-a="pregen">' + ic('swap', 'sm') + ' Gerar de novo</button><button type="button" class="btn pri" data-a="paccall">' + ic('save', 'sm') + ' Salvar todos</button></div>' +
       '<div class="btnrow"><button type="button" class="btn sm" data-a="pmedit">' + ic('edit', 'sm') + ' Editar refeições</button>' + (B ? '<button type="button" class="btn sm ptgb" data-a="ptgt" title="Meta: ' + esc(B.label) + '">Meta <b>' + g0(B.tg.kcal) + ' kcal</b> ' + ic('down', 'sm') + '</button>' : '') + '</div>' +
       '<p class="hint">' + slotTag('P') + ' proteína ' + slotTag('C') + ' carboidrato ' + slotTag('G') + ' gordura. Toque na letra para escolher à mão, em ' + ic('plus', 'sm') + ' para pôr mais um item (ele soma, não divide), em ' + ic('swap', 'sm') + ' para sortear outro, e nos gramas para mudar a quantidade. Os números são de uma pessoa: ' + (B ? esc(B.label) : '—') + '. "Meta" = % das calorias do dia. Em "Até aqui", a cor diz se o acumulado está perto do previsto até aquela refeição (verde), um pouco fora (amarelo) ou longe (vermelho).</p>';
     if (!B) h += '<p class="hint">Cadastre as pessoas e as metas em Metas (alvo no topo) para ver as quantidades e as macros.</p>';
@@ -473,9 +491,12 @@
   ACT.ptset = function (b) { const c = PD().cfg; c.tgt = b.dataset.v === 'fam' ? { mode: 'fam' } : { mode: 'p', id: b.dataset.v }; save(); U.ov = null; rerender(); };
   ACT.ptnum = function () { const v = parseFloat(String(($('#ptin') || {}).value || '').replace(/\./g, '').replace(',', '.')); if (!(v > 300)) { toast('Digite as calorias do dia (ex.: 2200).'); return; } PD().cfg.tgt = { mode: 'n', kcal: Math.round(v) }; save(); U.ov = null; rerender(); };
   ACT.pstart = function () { const f = fromIso(projStart()); U.cm = { y: f.getFullYear(), m: f.getMonth() }; setOv({ k: 'pstart' }); };
-  ACT.pstd = function (b) { const d = b.dataset.d; if (d < todayIso()) { toast('Escolha hoje ou um dia à frente.'); return; } U.proj.start = d === todayIso() ? null : d; U.ov = null; rerender(); };
+  ACT.pstd = function (b) { const d = b.dataset.d; U.proj.from = (U.proj.days || 3) >= 7 ? weekStart(d) : d; U.ov = null; rerender(); };
   ACT.pmedit = function (b) { const d = (b && b.dataset.d) || projStart(); setOv({ k: 'medit', d, list: dayMeals(d).map(m => ({ id: m.id, n: m.n })), scope: b && b.dataset.d ? 'dia' : '7' }); };
-  window.PROJ_GO = function (start, days) { U.proj.start = start && start > todayIso() ? start : null; U.proj.days = Math.max(1, Math.min(14, days || 7)); };
+  window.PROJ_GO = function (start, days) { projStart(); if (days) U.proj.days = Math.max(1, Math.min(14, days)); U.proj.from = start ? ((U.proj.days || 3) >= 7 ? weekStart(start) : start) : null; };
+  ACT.pwmove = function (b) { const n = U.proj.days || 3, st = projStart(); U.proj.from = n >= 7 ? addDays(weekStart(st), 7 * +b.dataset.v) : addDays(st, n * +b.dataset.v); rerender(); };
+  ACT.pwtoday = function () { U.proj.from = (U.proj.days || 3) >= 7 ? weekStart(todayIso()) : todayIso(); rerender(); };
+  ACT.pwvis = function (b) { const n = +b.dataset.v, st = projStart(); U.proj.days = n; try { localStorage.setItem('rcp.pvis', String(n)); } catch (e) {} U.proj.from = n >= 7 ? weekStart(st) : (st < todayIso() && weekStart(st) === weekStart(todayIso()) ? todayIso() : st); rerender(); };
   ACT.pnmode = function (b) { PD().cfg.nmode = b.dataset.v; save(); rerender(); };
   let entriesOfDay = function (pd) {
     const out = [], P0 = PD(), qd = P0.qty || {};
@@ -499,7 +520,7 @@
 
   /* ---- ações da Projeção ---- */
   Object.assign(ACT, {
-    pregen() { genAll(); rerender(); },
+    pregen() { genAll(); rerender(); toast('Dias de hoje em diante gerados de novo; os passados ficaram.'); },
     pmeals(b) { const c = PD().cfg, v = Number(b.dataset.v), k = c.meals.indexOf(v); if (k >= 0) { if (c.meals.length > 1) c.meals.splice(k, 1); } else c.meals.push(v); save(); rerender(); },
     pveg() { const P = PD(); P.cfg.veg = !P.cfg.veg; save(); const plan = curPlan(); plan.forEach((pd, i) => pd.meals.forEach(m => { const ctx = ctxFor(plan, i); if (!P.cfg.veg) m.items = m.items.filter(x => x.slot !== 'V' || x.a); fillMeal(m, miOf(m.k), pd.date, ctx); })); save(); rerender(); },
     pmregen(b) { const i = +b.dataset.i, j = +b.dataset.j, plan = curPlan(), pd = plan[i], m = pd.meals[j]; m.items = []; const ctx = ctxFor(plan, i); pd.meals[j] = genMeal(miOf(m.k), pd.date, ctx, m.k); touch(i); save(); rerender(); },
@@ -519,7 +540,7 @@
       touch(i); save(); rerender();
     },
     ppick(b) { const i = +b.dataset.i, j = +b.dataset.j, n = +b.dataset.n, m = curPlan()[i].meals[j], x = m.items[n], mi = miOf(m.k);
-      setOv({ k: 'ppick', i, j, n, f: x && !x.a && !x.extra && mi !== 3 ? [x.slot] : [], q: '' }); },
+      setOv({ k: 'ppick', i, j, n, f: [], q: '' }); },
     ppplus(b) { const i = +b.dataset.i, j = +b.dataset.j, m = curPlan()[i].meals[j], mi = miOf(m.k); m.items.push({ slot: mi === 3 ? '*' : 'C', key: null, extra: 1 }); setOv({ k: 'ppick', i, j, n: m.items.length - 1, f: [], q: '' }); },
     ppf(b) { const o = U.ov, v = b.dataset.v; if (!v) o.f = []; else { const k = o.f.indexOf(v); if (k >= 0) o.f.splice(k, 1); else o.f.push(v); } ppRefresh(true); },
     ppnone() {
@@ -579,10 +600,10 @@
       const mt = metaOf(it), ro = rolesOf(mt);
       if (f.length && !f.some(c => ro.indexOf(c) >= 0)) return null;
       if (q && norm(it.label).indexOf(q) < 0) return null;
-      const kd = o.kd == null ? 'r' : o.kd; if (kd && (kd === 'a') !== alimIt(it)) return null; /*a38k*/
+      const kd = o.kd == null ? '' : o.kd; if (kd && (kd === 'a') !== alimIt(it)) return null; /*a38k*/
       return { it, mt, ro, w: weight(it, mt, mi, pd.date, ctx) };
     }).filter(Boolean).sort((a, b) => (b.w > 0) - (a.w > 0) || b.w - a.w || a.it.label.localeCompare(b.it.label, 'pt-BR'));
-    if (!list.length) return '<p class="empty">Nada encontrado' + (q ? ' para “' + esc(o.q) + '”' : '') + '. Tente Todas ou outra palavra.</p>';
+    if (!list.length) return '<p class="empty">Nada encontrado' + (q ? ' para “' + esc(o.q) + '”' : '') + '.</p>' + (window.V46 ? V46.cadHTML(o.q) : '');
     return list.slice(0, 150).map(c => { const lu = lastBefore(ctx.h, c.it.key, pd.date);
       return '<button type="button" class="rrow" data-a="ppset" data-k="' + esc(c.it.key) + '"><span class="rt">' + (c.ro.length ? c.ro.map(slotTag).join('') + ' ' : '') + esc(c.it.label) + (c.it.key === x.key ? ' ✓' : '') + '</span><span class="rs">' +
         (REFL[c.mt.r[mi]] || '') + (c.mt.r[mi] === 'n' ? ' em ' + MSH[mi] : '') + (c.ro.length ? ' · ' + c.ro.map(s2 => SLOTN[s2]).join(', ') : '') + (lu ? ' · última vez ' + dmy(lu) : '') + '</span></button>'; }).join('');
@@ -605,7 +626,7 @@
       const fchip = (v, l) => '<button type="button" class="chip' + ((v ? f.indexOf(v) >= 0 : !f.length) ? ' on' : '') + '" data-a="ppf" data-v="' + v + '">' + (v ? slotTag(v) + ' ' : '') + l + '</button>';
       const what = x.extra ? 'Mais um item' : x.a ? 'Prato principal' : mi === 3 ? 'Lanche' : SLOTN[x.slot] || 'Item';
       return sheet(what + ' · ' + MSH[mi] + ' · ' + dlong(pd.date),
-        '<div class="chips ppkind">' + [['r', 'Receita'], ['a', 'Alimento'], ['', 'Tudo']].map(z => '<button type="button" class="chip' + ((o.kd == null ? 'r' : o.kd) === z[0] ? ' on' : '') + '" data-a="ppk" data-v="' + z[0] + '">' + z[1] + '</button>').join('') + '</div>' /*a38c*/ +
+        '<div class="chips ppkind">' + [['r', 'Receita'], ['a', 'Alimento'], ['', 'Tudo']].map(z => '<button type="button" class="chip' + ((o.kd == null ? '' : o.kd) === z[0] ? ' on' : '') + '" data-a="ppk" data-v="' + z[0] + '">' + z[1] + '</button>').join('') + '</div>' /*a38c*/ +
         '<div class="chips ppf">' + fchip('', 'Todas') + ['P', 'C', 'G'].map(c => fchip(c, SLOTN[c])).join('') + '</div>' +
         '<div class="ppsearch">' + ic('search', 'sm') + '<input id="ppq" class="inp" type="search" data-i="ppq" placeholder="Buscar receita ou alimento" value="' + esc(o.q || '') + '" autocomplete="off"></div>' +
         '<p class="hint">Marque um ou mais papéis, ou Todas. As receitas marcadas como preferível ou aceita para ' + MSH[mi] + ' vêm primeiro; as outras aparecem no fim.</p>' +
@@ -1086,7 +1107,7 @@
         return '<button type="button" class="pjr" data-a="pjalt" data-k="' + esc(c.it.key) + '"' + pk + '><span class="pjn">' + ro.map(slotTag).join('') + ' ' + esc(c.it.label) + '</span>' +
           (c.mn ? '<small>Refeição com ela: P ' + nf0.format(c.mn.prot / G.n) + ' · C ' + nf0.format(c.mn.carb / G.n) + ' · G ' + nf0.format(c.mn.fat / G.n) + ' g por pessoa</small>' : '') + '</button>'; }).join('')
         : '<p class="hint">Nenhuma outra opção para este lugar.</p>') +
-      '<div class="pjb">' + (it && !it.simple ? '<button type="button" class="btn sm" data-a="pjopen"' + pk + '>Abrir</button><button type="button" class="btn sm pri" data-a="pjedit"' + pk + '>' + ic('edit', 'sm') + ' Editar e trocar</button>' : '') +
+      '<div class="pjb">' + (it && !it.simple ? '<button type="button" class="btn sm pri" data-a="pjedit"' + pk + '>' + ic('book', 'sm') + ' Abrir a receita</button>' : '') +
       '<button type="button" class="btn sm" data-a="ppick" data-i="' + i + '" data-j="' + j + '" data-n="' + n + '">Mais opções…</button></div>';
     document.body.appendChild(d); POP = d;
     const r = el.getBoundingClientRect(), W = Math.min(300, window.innerWidth - 16);

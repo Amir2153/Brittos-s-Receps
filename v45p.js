@@ -164,15 +164,25 @@
       let ch = 0; for (let i = 0; i < n; i++) if (free[i]) { const ng = Math.max(0, Math.min(800, g[i] - step * grad[i])); ch += Math.abs(ng - g[i]); g[i] = ng; }
       if (ch < 0.01) break;
     }
+    /* v4.6: as calorias da refeição ficam na meta (as macros seguem as proporções que der) */
+    { const t1 = tot(), fixedK = g.reduce((s2, x, i) => s2 + (!free[i] && nut[i] ? (nut[i].kcal || 0) * x / 100 : 0), 0), freeK = t1.kcal - fixedK;
+      if (T.kcal > 0 && freeK > 0 && T.kcal > fixedK) { const f = (T.kcal - fixedK) / freeK; if (f > 1.1 || f < 0.9) for (let i = 0; i < n; i++) if (free[i]) g[i] = Math.min(900, g[i] * f); } }
     return g.map((x, i) => (free[i] ? Math.round(x / 5) * 5 : x));
   }
   ACT.pajust = function (b) {
     const i = +b.dataset.i, j = +b.dataset.j, pd = A().curPlan()[i], m = pd.meals[j];
     if (!people().length) { toast('Cadastre as metas da família em Metas.'); return; }
     if (!m.items.some(x => x.key)) { toast('A refeição está vazia.'); return; }
-    setOv({ k: 'pajust', i, j, gp: initGrams(pd, m), lk: m.items.map(x => !!x.lk) });
+    setOv({ k: 'pajust', i, j, gp: initGrams(pd, m), lk: m.items.map(x => !!x.lk), lkc: m.items.map(x => Object.assign({}, x.lkc || {})) });
   };
   ACT.pajlk = function (b) { const o = U.ov, n = +b.dataset.n; readAdj(o); o.lk[n] = !o.lk[n]; renderOv(); };
+  ACT.pajlkc = function (b) { const o = U.ov, n = +b.dataset.n, pid = b.dataset.p; readAdj(o); o.lkc[n] = o.lkc[n] || {}; o.lkc[n][pid] = !o.lkc[n][pid]; renderOv(); };
+  /* falta de macro: sugere um alimento que cobre e põe na refeição com um toque */
+  ACT.pajaddp = function (b) {
+    const o = U.ov; readAdj(o); const pd = A().curPlan()[o.i], m = pd.meals[o.j], key = b.dataset.k;
+    m.items.push({ key, extra: 1 }); const ps = people(), gp = {}; ps.forEach(p => { gp[p.id] = 0; }); gp[b.dataset.p] = +b.dataset.g || 0;
+    o.gp.push(gp); o.lk.push(false); o.lkc.push({}); A().touch(o.i); save(); renderOv(); toast('Acrescentado à refeição. Toque em Ajustar automaticamente para redistribuir, ou ajuste os gramas.');
+  };
   function readAdj(o) { $$('#layer input[data-ajn]').forEach(inp => { const n = +inp.dataset.ajn, pid = inp.dataset.p, v = parseFloat(String(inp.value).replace(',', '.')); if (o.gp[n] && isFinite(v) && v >= 0) o.gp[n][pid] = Math.round(v); }); }
   INP.ajg = function (t) { const o = U.ov; readAdj(o); const ft = $('#ajfoot'); if (ft) { const pd = A().curPlan()[o.i], m = pd.meals[o.j]; ft.innerHTML = adjFoot(o, pd, m); } };
   ACT.pajauto = function () {
@@ -180,34 +190,48 @@
     const nut = m.items.map(x => (x.key ? A().nutOf(x.key) : null));
     people().forEach(p => {
       const T = mealTargets(pd, m, p), g = m.items.map((x, n) => (o.gp[n] ? o.gp[n][p.id] || 0 : 0));
-      const start = g.map((v, n) => (o.lk[n] || !nut[n] ? v : Math.max(v, 30)));
-      const res = solve(nut, start, o.lk, T);
+      const lk = m.items.map((x, n) => !!(o.lk[n] || (o.lkc[n] && o.lkc[n][p.id])));
+      const start = g.map((v, n) => (lk[n] || !nut[n] ? v : Math.max(v, 30)));
+      const res = solve(nut, start, lk, T);
       res.forEach((v, n) => { if (o.gp[n]) o.gp[n][p.id] = v; });
     });
     renderOv(); toast('Quantidades recalculadas pelas metas de cada um' + (o.lk.some(Boolean) ? ' (itens travados ficaram iguais).' : '.'));
   };
   ACT.pajok = function () {
     const o = U.ov; readAdj(o); const plan = A().curPlan(), pd = plan[o.i], m = pd.meals[o.j];
-    m.items.forEach((x, n) => { if (!x.key || !o.gp[n]) return; x.gp = Object.assign({}, o.gp[n]); x.gpk = x.key; x.g = Object.keys(x.gp).reduce((s, k) => s + (x.gp[k] || 0), 0); if (o.lk[n]) x.lk = 1; else delete x.lk; });
+    m.items.forEach((x, n) => { if (!x.key || !o.gp[n]) return; x.gp = Object.assign({}, o.gp[n]); x.gpk = x.key; x.gsum = Object.keys(x.gp).reduce((s, k) => s + (x.gp[k] || 0), 0); const B = A().basis(A().famGoal()), G = A().famGoal(); x.g = B && G ? x.gsum / G.n : x.gsum; if (o.lk[n]) x.lk = 1; else delete x.lk; const c = o.lkc[n] || {}; if (Object.keys(c).some(k => c[k])) x.lkc = c; else delete x.lkc; });
     A().touch(o.i); save(); U.ov = null; rerender(); toast('Quantidades por pessoa salvas. Ao salvar o dia, elas aparecem no Registro de cada um.');
   };
-  ACT.pajreset = function () { const o = U.ov, pd = A().curPlan()[o.i], m = pd.meals[o.j]; m.items.forEach(x => { delete x.gp; delete x.gpk; delete x.g; delete x.lk; }); A().touch(o.i); save(); U.ov = null; rerender(); toast('Voltou à sugestão do app.'); };
+  ACT.pajreset = function () { const o = U.ov, pd = A().curPlan()[o.i], m = pd.meals[o.j]; m.items.forEach(x => { delete x.gp; delete x.gpk; delete x.g; delete x.lk; delete x.lkc; delete x.gsum; }); A().touch(o.i); save(); U.ov = null; rerender(); toast('Voltou à sugestão do app.'); };
   function adjFoot(o, pd, m) {
     const ps = people(), nut = m.items.map(x => (x.key ? A().nutOf(x.key) : null));
     const band = pc => (pc >= 90 && pc <= 110 ? 'g' : pc >= 75 && pc <= 125 ? 'y' : 'r');
     return ps.map(p => { const T = mealTargets(pd, m, p), t = { kcal: 0, prot: 0, carb: 0, fat: 0 }; m.items.forEach((x, n) => { if (!nut[n] || !o.gp[n]) return; Object.keys(t).forEach(k => { t[k] += (nut[n][k] || 0) * (o.gp[n][p.id] || 0) / 100; }); });
       const cell = k => { const pc = T[k] > 0 ? t[k] / T[k] * 100 : 0; return '<span class="nb' + band(pc) + '">' + (k === 'kcal' ? g0(t.kcal) + ' kcal · ' : '') + g0(pc) + '%</span>'; };
-      return '<div class="ajr"><b>' + esc(p.name) + '</b>' + cell('kcal') + '<span>P ' + cell('prot') + '</span><span>C ' + cell('carb') + '</span><span>G ' + cell('fat') + '</span></div>'; }).join('');
+      return '<div class="ajr"><b>' + esc(p.name) + '</b>' + cell('kcal') + '<span>P ' + cell('prot') + '</span><span>C ' + cell('carb') + '</span><span>G ' + cell('fat') + '</span></div>' + gapHTML(p, T, t, m); }).join('');
+  }
+  /* o que falta (proteína primeiro) e 3 alimentos que cobrem, para pôr na refeição ou comer em outra hora do dia */
+  function gapHTML(p, T, t, m) {
+    const gap = { prot: T.prot - t.prot, carb: T.carb - t.carb }, rp = T.prot > 0 ? t.prot / T.prot : 1, rc = T.carb > 0 ? t.carb / T.carb : 1;
+    const k = rp < 0.85 && gap.prot > 5 ? 'prot' : rc < 0.8 && gap.carb > 10 ? 'carb' : null; if (!k) return '';
+    const have = m.items.map(x => x.key), API = A();
+    const bad = /tempero|molho|caldo|farinha|fermento|whey|gelatina|sal |p[oó] de|amido|ess[eê]ncia/i;
+    const opts = API.items().filter(it => !it.simple && have.indexOf(it.key) < 0 && !bad.test((it.label || '') + ' ')).map(it => { const n = API.nutOf(it.key); if (!n || !(n.kcal > 0)) return null; const dn = (n[k] || 0) / 100; if (dn < (k === 'prot' ? 0.12 : 0.12)) return null;
+      if (k === 'prot' && (n.fat || 0) > (n.prot || 0) * 0.9) return null; const g = Math.round(Math.min(250, gap[k] / dn) / 5) * 5; return { it, g, sc: (n[k] * 4) / n.kcal + Math.random() * 0.1 }; }).filter(Boolean).sort((a, b) => b.sc - a.sc).slice(0, 10).sort(() => Math.random() - 0.5).slice(0, 3);
+    if (!opts.length) return '';
+    return '<div class="ajgap">Falta ' + g0(gap[k]) + ' g de ' + (k === 'prot' ? 'proteína' : 'carboidrato') + ' para ' + esc(p.name) + '. Ponha na refeição ou coma em outra hora do dia: ' +
+      opts.map(o => '<button type="button" class="kopt" data-a="pajaddp" data-k="' + esc(o.it.key) + '" data-p="' + p.id + '" data-g="' + o.g + '">+ ' + esc(o.it.short || o.it.label) + ' ' + o.g + ' g</button>').join('') + '</div>';
   }
   function adjSheet(o) {
-    const pd = A().curPlan()[o.i], m = pd && pd.meals[o.j]; if (!m) return sheet('Ajustar', '', true);
+    const pd = A().curPlan()[o.i], m = pd && pd.meals[o.j]; if (!m) return sheet('Ajustar', '', true); if (!o.lkc) o.lkc = m.items.map(() => ({})); while (o.lkc.length < m.items.length) o.lkc.push({});
     const ps = people();
     const head = '<tr><th>Item</th><th></th>' + ps.map(p => '<th class="q">' + esc(p.name) + '<small>' + g0(mealTargets(pd, m, p).kcal) + ' kcal</small></th>').join('') + '</tr>';
     const rows = m.items.map((x, n) => { const it = x.key && A().byKey(x.key); if (!it) return '';
       return '<tr' + (o.lk[n] ? ' class="lkd"' : '') + '><td>' + esc(it.short || it.label) + '</td><td><button type="button" class="lkb' + (o.lk[n] ? ' on' : '') + '" data-a="pajlk" data-n="' + n + '" aria-pressed="' + !!o.lk[n] + '" title="' + (o.lk[n] ? 'Destravar' : 'Travar: mantém a quantidade ao reajustar') + '">' + (o.lk[n] ? '🔒' : '🔓') + '</button></td>' +
-        ps.map(p => '<td class="q"><input class="inp sm ajin" type="text" inputmode="numeric" value="' + g0(o.gp[n] ? o.gp[n][p.id] : 0) + '" data-i="ajg" data-ajn="' + n + '" data-p="' + p.id + '" aria-label="Gramas de ' + esc(it.short || it.label) + ' para ' + esc(p.name) + '"></td>').join('') + '</tr>'; }).join('');
+        ps.map(p => { const cl = o.lkc[n] && o.lkc[n][p.id]; return '<td class="q' + (cl ? ' lkc' : '') + '"><div class="ajc"><input class="inp sm ajin" type="text" inputmode="numeric" value="' + g0(o.gp[n] ? o.gp[n][p.id] : 0) + '" data-i="ajg" data-ajn="' + n + '" data-p="' + p.id + '" aria-label="Gramas de ' + esc(it.short || it.label) + ' para ' + esc(p.name) + '">' +
+          '<button type="button" class="lkc1' + (cl ? ' on' : '') + '" data-a="pajlkc" data-n="' + n + '" data-p="' + p.id + '" aria-pressed="' + !!cl + '" title="' + (cl ? 'Destravar só para ' : 'Travar só para ') + esc(p.name) + '">' + (cl ? '🔒' : '🔓') + '</button></div></td>'; }).join('') + '</tr>'; }).join('');
     return sheet('Ajustar ' + A().mLabel(m.k) + ' · ' + dlong(pd.date),
-      '<p class="hint">Gramas de cada item para cada pessoa. Toque num número para digitar. O cadeado trava o item: ele mantém a quantidade quando você toca em Ajustar automaticamente. A meta da refeição é a fatia do dia de cada um (café 25%, almoço 35%, janta 30%, lanche 10%).</p>' +
+      '<p class="hint">Gramas de cada item para cada pessoa. Toque num número para digitar. O cadeado da linha trava o item para todos; o cadeado pequeno de cada número trava só aquela pessoa. O travado mantém a quantidade quando você toca em Ajustar automaticamente. Ao salvar, a Projeção mostra a soma da família. A meta da refeição é a fatia do dia de cada um (café 25%, almoço 35%, janta 30%, lanche 10%).</p>' +
       '<div class="table-wrap"><table class="rtab ajt"><thead>' + head + '</thead><tbody>' + rows + '</tbody></table></div>' +
       '<div id="ajfoot" class="ajf">' + adjFoot(o, pd, m) + '</div>' +
       '<div class="btnrow"><button type="button" class="btn" data-a="pajauto">' + ic('swap', 'sm') + ' Ajustar automaticamente</button><button type="button" class="btn pri" data-a="pajok">' + ic('check', 'sm') + ' Salvar</button><button type="button" class="btn" data-a="pajreset">Voltar à sugestão</button></div>');

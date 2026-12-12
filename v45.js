@@ -275,23 +275,35 @@
   }
 
   /* ---------- Início › Família ---------- */
+  /* v4.6: o quadro reflete a Projeção. Linhas = refeições de cada dia (as mesmas de Editar refeições); célula cheia = salva no
+     calendário, contorno = na Projeção (ainda não salva), tracejada = sem nada, traço = essa refeição não existe naquele dia. */
   function planWeek(off) {
-    const A = PA(), P = (A && A.PD()) || { cfg: { meals: [0, 1, 2] } }, ms = ((P.cfg && P.cfg.meals) || [0, 1, 2]).slice().sort(), t = todayIso(), ws = addDays(wkStart(t), 7 * off);
-    const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(ws, i), es = calOf(d), logged = d <= t && (D.people || []).some(p => { const L = logOf(p.id, d); return L && L.items.some(it => it.g > 0); }); return { d, logged, cells: ms.map(mi => es.some(e => e.k === MEALS[mi])) }; });
-    return { ms, days, ws };
+    const t = todayIso(), ws = addDays(wkStart(t), 7 * off), order = [], name = {};
+    const days = [0, 1, 2, 3, 4, 5, 6].map(i => { const d = addDays(ws, i), ms = window.mealsFor ? mealsFor(d) : MEALS.map(m => ({ id: m, n: m })), es = calOf(d), pd = window.PROJ_DAY ? PROJ_DAY(d) : null;
+      ms.forEach(m => { if (order.indexOf(m.id) < 0) { order.push(m.id); name[m.id] = m.n; } });
+      const st = {}; ms.forEach(m => { const sv = es.some(e => e.k === m.id), pm = pd && pd.meals && pd.meals.find(x => x.k === m.id); st[m.id] = sv ? 'sav' : pm && pm.items && pm.items.some(x => x.key || x.none) ? 'proj' : 'none'; });
+      return { d, st };
+    });
+    const MI = k => { const i = MEALS.indexOf(k); return i >= 0 ? i : 9; }; order.sort((a, b) => MI(a) - MI(b));
+    return { order, name, days, ws };
   }
   ACT.hwk = function (b) { U.hwk = (U.hwk || 0) + +b.dataset.d; if (b.dataset.d === '0') U.hwk = 0; rerender(); };
+  ACT.hpgo = function (b) { const d = b.dataset.d; if (window.PROJ_GO) PROJ_GO(d); nav({ tab: 'calendario', cal: 'projecao', page: null, rid: null, alvo: null }, true); };
   function planCard() {
-    const off = U.hwk || 0, G = planWeek(off), t = todayIso(), MSH = ['Café', 'Almoço', 'Janta', 'Lanche'];
-    const miss = G.days.reduce((s, x) => s + (x.d >= t ? x.cells.filter(c => !c).length : 0), 0);
-    const cell = (ok, d, mi) => '<button type="button" class="hc' + (ok ? ' on' : '') + (d < t ? ' past' : '') + '" data-a="hgo" data-t="cal" data-v="' + (ok || d < t ? 'registro' : 'projecao') + '" data-d="' + d + '" title="' + esc(dlong(d) + ' · ' + MSH[mi] + (ok ? ': planejada' : ': sem refeição')) + '"></button>';
+    const off = U.hwk || 0, G = planWeek(off), t = todayIso(), short = n => String(n || '').replace('Lanches/Outros', 'Lanche').replace('Café da manhã', 'Café');
+    const miss = G.days.reduce((s, x) => s + (x.d >= t ? Object.keys(x.st).filter(k => x.st[k] === 'none').length : 0), 0);
+    const cell = (x, k) => { const v = x.st[k]; if (!v) return '<span class="hc no" title="' + esc(dlong(x.d)) + ': sem ' + esc(short(G.name[k])) + '">–</span>';
+      const lbl = v === 'sav' ? 'salva no calendário' : v === 'proj' ? 'na Projeção, ainda não salva' : 'sem refeição';
+      return v === 'sav' || x.d < t ? '<button type="button" class="hc' + (v === 'sav' ? ' on' : v === 'proj' ? ' pj' : '') + (x.d < t ? ' past' : '') + '" data-a="hgo" data-t="cal" data-v="registro" data-d="' + x.d + '" title="' + esc(dlong(x.d) + ' · ' + short(G.name[k]) + ': ' + lbl) + '"></button>'
+        : '<button type="button" class="hc' + (v === 'proj' ? ' pj' : '') + '" data-a="hpgo" data-d="' + x.d + '" title="' + esc(dlong(x.d) + ' · ' + short(G.name[k]) + ': ' + lbl) + '"></button>'; };
     const lbl = off === 0 ? 'Esta semana' : off === 1 ? 'Próxima semana' : off === -1 ? 'Semana passada' : 'Semana de ' + dmy(G.ws);
     return '<section class="card dc"><div class="dch">' + ic('cal', 'sm') + '<h3>Planejamento</h3>' + (miss ? '<span class="bdg warn">' + miss + (miss === 1 ? ' refeição sem plano' : ' refeições sem plano') + '</span>' : '<span class="bdg ok">Tudo planejado</span>') + '</div>' +
-      '<div class="dnav hwn"><button type="button" class="cnav" data-a="hwk" data-d="-1" aria-label="Semana anterior">' + ic('left') + '</button><b>' + lbl + ' · ' + dmy(G.ws) + ' a ' + dmy(addDays(G.ws, 6)) + '</b><button type="button" class="cnav" data-a="hwk" data-d="1" aria-label="Próxima semana">' + ic('right') + '</button></div>' +
+      '<div class="dnav hwn"><button type="button" class="cnav" data-a="hwk" data-d="-1" aria-label="Semana anterior">' + ic('left') + '</button><b>' + lbl + ' · ' + dmy(G.ws).slice(0, 5) + ' a ' + dmy(addDays(G.ws, 6)).slice(0, 5) + '</b><button type="button" class="cnav" data-a="hwk" data-d="1" aria-label="Próxima semana">' + ic('right') + '</button></div>' +
+      '<div class="btnrow hwtd"><button type="button" class="btn sm' + (off ? ' pri' : '') + '" data-a="hwk" data-d="0">Hoje</button></div>' +
       '<div class="hgrid" style="grid-template-columns:auto repeat(7,1fr)"><span></span>' + G.days.map(x => '<span class="hd' + (x.d === t ? ' tdy' : '') + '">' + DSEM[fromIso(x.d).getDay()].slice(0, 3) + '<small>' + x.d.slice(8) + '</small></span>').join('') +
-      G.ms.map((mi, k) => '<span class="hm">' + MSH[mi] + '</span>' + G.days.map(x => cell(x.cells[k], x.d, mi)).join('')).join('') + '</div>' +
-      '<p class="hint"><i class="lgd on"></i> planejada <i class="lgd"></i> sem refeição. Semana de domingo a sábado; dias que passaram abrem o Registro, os de hoje em diante abrem a Projeção.' + (off ? ' <button type="button" class="linkb" data-a="hwk" data-d="0">Voltar para esta semana</button>' : '') + '</p>' +
-      '<div class="btnrow"><button type="button" class="btn sm pri" data-a="hgo" data-t="cal" data-v="projecao">Abrir Projeção</button></div></section>';
+      G.order.map(k => '<span class="hm">' + esc(short(G.name[k])) + '</span>' + G.days.map(x => cell(x, k)).join('')).join('') + '</div>' +
+      '<p class="hint"><i class="lgd on"></i> salva <i class="lgd pj"></i> na Projeção <i class="lgd"></i> sem nada · – não tem essa refeição no dia. Dias que passaram abrem o Registro; os de hoje em diante abrem a Projeção naquele dia.</p>' +
+      '<div class="btnrow"><button type="button" class="btn sm pri" data-a="hpgo" data-d="' + (off ? G.ws : t) + '">Abrir Projeção</button></div></section>';
   }
   function familia() {
     let h = _si.apply(this, arguments);
@@ -348,7 +360,7 @@
     '.vb{display:grid;grid-template-columns:repeat(14,1fr);gap:3px;align-items:end;margin:4px 0 10px}.vbc{display:flex;flex-direction:column;align-items:stretch;gap:2px;border:0;background:none;padding:0;cursor:pointer;color:var(--muted);font:inherit}.vbt{position:relative;height:90px;border-radius:6px;background:var(--soft);overflow:hidden;display:flex;align-items:flex-end}.vbt i{display:block;width:100%;border-radius:5px 5px 0 0}.vbt em{position:absolute;left:0;right:0;border-top:2px dashed var(--muted);opacity:.7}.vbc small{font-size:.62rem;text-align:center;line-height:1.05;display:flex;flex-direction:column}.vbc small b{font-weight:600}.vbc:hover .vbt,.vbc:focus-visible .vbt{outline:2px solid var(--accent)}',
     '.dh4 small{font-weight:400;color:var(--muted);font-size:.78rem;margin-left:4px}.dh4{display:flex;align-items:center;gap:6px;flex-wrap:wrap}',
     '.xt td,.xt th{white-space:nowrap}.ins{margin:8px 0 0;padding-left:18px}.ins li{margin:4px 0}',
-    '.hwn{margin:4px 0 8px}.hwn b{font-size:.9rem;text-align:center}.hd.tdy{color:var(--accent);font-weight:700}.hc.past{opacity:.75}.linkb{border:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer;padding:0}',
+    '.hc.pj{background:transparent;border:2px solid var(--accent)}.lgd.pj{background:transparent;border:2px solid var(--accent)}.hc.no{display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:.8rem}.hwtd{justify-content:center;margin:0 0 6px}.hwn{margin:4px 0 8px}.hwn b{font-size:.9rem;text-align:center}.hd.tdy{color:var(--accent);font-weight:700}.hc.past{opacity:.75}.linkb{border:0;background:none;color:var(--accent);font:inherit;text-decoration:underline;cursor:pointer;padding:0}',
     '.hb[data-a]{cursor:pointer}.hb>b{font-size:.75rem;white-space:nowrap;margin-left:6px}',
     '.dit45 .dit2{gap:8px}.dit45 .dit2 .dim{flex:1;margin:0}.dit45 .dik{width:48px;text-align:right;flex:none}.dit45 .dgin{flex:none;width:92px}.dit45 .dgin input{width:100%}.dit45 .xbtns{display:flex;gap:4px;flex:none}.dit45 .dit1{align-items:center}.dit45 .dpl{display:block;margin-top:2px;color:var(--muted);font-size:.74rem}',
     '.dmlab{margin:0 168px 6px 12px!important;font-size:.62rem!important;line-height:1.1}.dmlab span{hyphens:manual}.nhd span{font-size:.6rem;line-height:1.05;hyphens:manual;min-width:0}.dmm .dim{margin-right:136px}.dsum small{font-size:.66rem}',

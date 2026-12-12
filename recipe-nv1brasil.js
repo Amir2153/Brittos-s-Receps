@@ -193,7 +193,8 @@
     title: 'Pão de queijo',
     lede: 'O de Minas: polvilho escaldado com leite e óleo, ovos e queijo. Parmesão e muçarela no lugar do meia-cura, que não se acha na Malásia. Base: 500 g de polvilho para cerca de 40 unidades de 25 g.',
     amount: { label: 'Polvilho', min: 250, max: 1500, step: 250, def: 500, unit: 'g', ticks: ['250 g', '750 g', '1,5 kg'], presets: [{ label: '500 g · ≈ 40 unidades', amount: 500 }, { label: '1 kg · congelar', amount: 1000 }] },
-    options: [{ id: 'polv', label: 'Polvilho', choices: [{ id: 'mix', label: 'Metade doce, metade azedo' }, { id: 'doce', label: 'Só doce (tapioca starch)' }], def: 'mix' }],
+    options: [{ id: 'polv', label: 'Polvilho', choices: [{ id: 'mix', label: 'Metade doce, metade azedo' }, { id: 'doce', label: 'Só doce (tapioca starch)' }], def: 'mix' },
+      { id: 'plano', label: 'Quando', choices: [{ id: 'hoje', label: 'Assar hoje' }, { id: 'congelar', label: 'Preparar e congelar cru' }, { id: 'metade', label: 'Assar metade, congelar metade' }], def: 'congelar' }],
     servings: c => Math.max(1, Math.round(c.amount / 12.5)),
     ing: [
       I('polvilho', 'Polvilho (tepung ubi kayu)', 500, 'polvilho', { moist: 12, sub: c => c.o.polv === 'mix' ? 'metade doce e metade azedo' : 'polvilho doce, o “tapioca starch” do mercado' }),
@@ -204,9 +205,13 @@
     steps: c => [
       S('escalda', 'Escaldar', ['Ferva leite, água, óleo (' + c.g('oleo') + ') e sal. Despeje fervendo sobre o polvilho (' + c.g('polvilho') + ') na tigela da batedeira e misture com o gancho até virar uma farofa grudenta.', 'Espere amornar (10 minutos): ovo em massa quente cozinha.'], 600, 'Amornar'),
       S('massa', 'Massa', ['Ovos um a um, batendo; depois os queijos. Bata até a massa ficar lisa e soltar das mãos untadas.']),
-      S('bolear', 'Bolear', ['Bolinhas de 25 g (3 cm) com as mãos untadas, na assadeira com 3 cm entre elas.', 'Para congelar: bolinhas cruas no freezer numa bandeja e, duras, em saco.']),
+      S('bolear', 'Bolear', ['Bolinhas de 25 g (3 cm) com as mãos untadas' + (c.o.plano === 'hoje' ? ', na assadeira com 3 cm entre elas.' : '.')]),
+    ].concat(c.o.plano === 'hoje' ? [] : [
+      S('congelar', 'Congelar cru', [(c.o.plano === 'metade' ? 'Metade das bolinhas' : 'As bolinhas') + ' numa bandeja forrada, sem encostar, 2 horas no freezer. Duras, passe para saco ou pote com a data. Até 3 meses.', 'Congeladas soltas, você tira só a quantidade do lanche.']),
+      S('dia', 'No dia de comer', ['Umas horas antes do lanche, tire do freezer só os pães que vai comer e ponha na assadeira (geladeira, se for mais de 1 hora antes): assim eles já vão ao forno sem perder o formato.', 'Forno: pré-aqueça a 200 °C por 15 minutos e asse a 180 °C, grade do meio: 35 a 40 minutos se forem direto do freezer, 25 a 30 se ficaram algumas horas na geladeira. Comece 1 hora antes do lanche.'])
+    ]).concat(c.o.plano === 'congelar' ? [] : [
       S('forno', 'Assar', [FORNO([{ f: 'Pré-aquecer', T: 200, r: 'cb', min: '15 min' }, { f: 'Assar', T: 180, r: 'cb', min: '25 a 30 min' }, { f: 'Dourar por cima, se precisar', T: 200, r: 'c', min: '3 min' }], { grade: 'do meio', nota: 'Congelados vão direto ao forno, sem descongelar: 35 a 40 minutos.' })], 1650, 'Forno')
-    ],
+    ]),
     eatLabel: 'Pão de queijo consumido', of: 'pão de queijo assado', defaultEat: 75,
     chips: c => [{ label: '1 unidade · 25 g', g: 25 }, { label: '3 unidades · 75 g', g: 75 }, { label: '5 unidades · 125 g', g: 125 }],
     naCheck: false,

@@ -168,7 +168,7 @@
   function xList(o) {
     const q = norm(o.q || '').trim(), kd = o.kd || 'r';
     const list = RECIPES.filter(r => (kd === 't' || (kd === 'a') === !!r.alim) && (!q || norm(r.title + ' ' + (r.m.cat || '')).indexOf(q) >= 0)).sort((a, b) => a.title.localeCompare(b.title, 'pt-BR')).slice(0, 120);
-    return list.length ? list.map(r => '<button type="button" class="rrow" data-a="xrec" data-id="' + r.id + '"><span class="rt">' + esc(r.title) + '</span><span class="rs">' + nf0.format(r.m.kcal) + ' kcal · P ' + nf1.format(r.m.prot) + ' · C ' + nf1.format(r.m.carb) + ' · G ' + nf1.format(r.m.fat) + ' g por 100 g</span></button>').join('') : '<p class="empty">Nada encontrado.</p>';
+    return list.length ? list.map(r => '<button type="button" class="rrow" data-a="xrec" data-id="' + r.id + '"><span class="rt">' + esc(r.title) + '</span><span class="rs">' + nf0.format(r.m.kcal) + ' kcal · P ' + nf1.format(r.m.prot) + ' · C ' + nf1.format(r.m.carb) + ' · G ' + nf1.format(r.m.fat) + ' g por 100 g</span></button>').join('') : '<p class="empty">Nada encontrado.</p>' + (window.V46 ? V46.cadHTML(o.q) : '');
   }
   INP.xq = function (t) { U.ov.q = t.value; const l = $('#xlist'); if (l) l.innerHTML = xList(U.ov); };
   ACT.xpk = function (b) { U.ov.kd = b.dataset.v; renderOv(); };

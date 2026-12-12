@@ -27,7 +27,9 @@
     const o = st.opts, n = st.amount;
     const lots = n > LOT_MAX ? 2 : 1;
     const perN = n / lots;
-    const eggG = n * EGG_G;
+    /* v4.6: inteiros, metade só claras ou só claras (2 claras de 33 g por ovo) */
+    const cl = o.claras || 'inteiro', wN = cl === 'claras' ? 0 : cl === 'misto' ? Math.ceil(n / 2) : n, clN = (n - wN) * 2;
+    const wholeG = wN * EGG_G, whiteG = clN * 33, eggG = wholeG + whiteG;
     const fatG = Math.max(o.pan === 'steel' ? 10 : 5, Math.round(FAT_PER[o.pan] * n));
     const butter = o.fat === 'butter' ? fatG : o.fat === 'mix' ? Math.round(fatG / 2) : 0;
     const oilG = fatG - butter;
@@ -39,7 +41,7 @@
     /* Tempo de panela, por lote (minutos): clássico ~2–3 min para 2 ovos e ~5–7 para 10; cremoso ~5–6 e ~10–12 */
     const t0 = creamy ? Math.round(4 + 0.7 * perN) : Math.max(2, Math.round(1.5 + 0.4 * perN));
     const t1 = t0 + 1;
-    return { n, lots, perN, eggG, fatG, butter, oilG, oilMl, salt, cooked, panCm, creamy, t0, t1,
+    return { n, lots, perN, eggG, wholeG, whiteG, wN, clN, fatG, butter, oilG, oilMl, salt, cooked, panCm, creamy, t0, t1,
       pan: o.pan, fat: o.fat, perEgg: cooked / n };
   }
 
@@ -47,8 +49,10 @@
     const multi = c.lots > 1, L = c.lots;
     const g = v => nf0.format(v) + ' g';
     const r = [];
-    r.push({ name: 'Ovos (anda)', sub: 'grandes, cerca de 50 g sem casca',
-      vs: c.n + ' ovos', ps: nf0.format(c.perN) + ' ovos', h: '≈ ' + nf0.format(multi ? c.eggG / L : c.eggG) + ' g' });
+    if (c.wN) r.push({ name: 'Ovos (anda)', sub: 'grandes, cerca de 50 g sem casca',
+      vs: c.wN + ' ovos', ps: nf0.format(c.wN / L) + ' ovos', h: '≈ ' + nf0.format(multi ? c.wholeG / L : c.wholeG) + ' g' });
+    if (c.clN) r.push({ name: 'Claras', sub: '2 claras no lugar de cada ovo (≈ 33 g cada); guarde as gemas para outra receita',
+      vs: c.clN + ' claras', ps: nf0.format(c.clN / L) + ' claras', h: '≈ ' + nf0.format(multi ? c.whiteG / L : c.whiteG) + ' g' });
     if (c.butter > 0) r.push({ name: 'Manteiga (makhan)', sub: 'sem sal', vs: g(c.butter), ps: g(Math.round(c.butter / L)),
       h: '≈ ' + spoon((multi ? c.butter / L : c.butter) / 5, 'colher de chá', 'colheres de chá') });
     if (c.oilMl > 0) r.push({ name: 'Óleo vegetal (tel)', sub: c.butter > 0 ? 'junto com a manteiga' : '', vs: nf0.format(c.oilMl) + ' ml', ps: nf0.format(Math.round(c.oilMl / L)) + ' ml',
@@ -90,6 +94,7 @@
 
     s.push({ id: 'bater', title: 'Bater com o sal', body: '<ul>' +
       '<li>Quebre ' + (L > 1 ? '<b>' + perN + ' ovos</b> por tigela' : '<b>' + c.n + (c.n === 1 ? ' ovo' : ' ovos') + '</b> numa tigela') + ' (quebre num copo antes, se tiver medo de casca).</li>' +
+      (c.clN ? '<li><b>Claras:</b> ' + (c.wN ? 'use ' + c.wN + ' ovos inteiros e mais ' : 'use só ') + c.clN + ' claras (2 para cada ovo trocado). Separe a gema com a casca ou com a mão limpa; guarde as gemas tampadas na geladeira por até 2 dias.</li>' + (c.wN ? '' : '<li>Só claras cozinham mais rápido e secam fácil: fogo baixo e tire ainda brilhantes.</li>') : '') +
       '<li>Junte <b>' + gfmt(L > 1 ? Math.round(c.salt / L * 10) / 10 : c.salt) + ' g</b> de sal.</li>' +
       '<li>Bata com garfo ou fouet por <b>30 segundos</b>, até ficar com cor uniforme e sem fios de clara.</li>' +
       '</ul><p class="tip">Por quê: o sal no ovo cru afrouxa as proteínas, e o ovo sai mais macio e solta menos água. Salgar no fim deixa o ovo mais duro.</p>',
@@ -146,7 +151,8 @@
 
   function mixOf(c) {
     return { comps: [
-      { g: c.eggG, moist: 76, n: EGG_N },
+      { g: c.wholeG, moist: 76, n: EGG_N },
+      { g: c.whiteG, moist: 88, n: NUT.clara },
       { g: c.butter, moist: 16, n: BUTTER_N },
       { g: c.oilG, moist: 0, n: OIL_N },
       { g: c.salt, moist: 0, n: SALT_N }
@@ -169,7 +175,8 @@
       { id: 'pan', label: 'Panela', choices: [{ id: 'nonstick', label: 'Antiaderente' }, { id: 'steel', label: 'Inox' }, { id: 'iron', label: 'Ferro' }], def: 'nonstick' },
       { id: 'fat', label: 'Gordura', choices: [{ id: 'butter', label: 'Manteiga' }, { id: 'mix', label: 'Meio a meio' }, { id: 'oil', label: 'Óleo' }], def: 'butter' },
       { id: 'style', label: 'Ponto', choices: [{ id: 'classic', label: 'Clássico' }, { id: 'creamy', label: 'Cremoso' }], def: 'classic' },
-      { id: 'salt', label: 'Sal por ovo', choices: [{ id: 'std', label: '0,5 g' }, { id: 'low', label: '0,25 g' }], def: 'std' }
+      { id: 'salt', label: 'Sal por ovo', choices: [{ id: 'std', label: '0,5 g' }, { id: 'low', label: '0,25 g' }], def: 'std' },
+      { id: 'claras', label: 'Ovos', choices: [{ id: 'inteiro', label: 'Inteiros' }, { id: 'misto', label: 'Metade só claras' }, { id: 'claras', label: 'Só claras' }], def: 'inteiro' }
     ],
     compute(st) {
       const c = calc(st);

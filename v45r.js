@@ -23,8 +23,8 @@
       obs: (p.ingr ? 'Ingredientes: ' + p.ingr : '') + (p.ean ? (p.ingr ? ' · ' : '') + 'Código ' + p.ean : ''), freq: '', prep: [['Rótulo', 'Valores por 100 ' + (p.ml ? 'ml' : 'g') + ' do rótulo' + (p.src === 'off' ? ' (Open Food Facts; confira com a embalagem).' : '.')]] };
   }
   function fOfTerc(t) { return { id: t.id, nome: t.nome, en: 'made by others', ms: '', cat: 'Feito por outros', n: t.n, def: t.g || 150, max: Math.max(1500, (t.g || 150) * 4), step: 5, r: 'aaaa', p: '', ben: t.desc || 'Comido fora', obs: t.nota || '', freq: '', prep: [['Estimativa', 'Valores estimados pelo que parecia ter: ' + (t.desc || '') + '.']] }; }
-  function fOfUrec(u) { return { id: u.id, nome: u.nome, en: '', ms: '', cat: u.cat || 'Minhas receitas', n: u.n, def: u.por || 150, max: Math.max(2000, u.rend || 500), step: 5, r: 'aaaa', p: u.papel || '', ben: 'Rende ' + nf0.format(u.rend || 0) + ' g', obs: '', freq: '',
-    prep: [['Ingredientes', (u.ing || []).map(x => esc(x.nm) + ' ' + nf0.format(x.g) + ' g').join(' · ')]].concat(u.passo ? [['Preparo', esc(u.passo).replace(/\n/g, '<br>')]] : []) }; }
+  function fOfUrec(u) { return { id: u.id, nome: u.nome, en: '', ms: '', cat: u.cat || 'Minhas receitas', n: u.n, def: u.por || 150, max: Math.max(2000, u.rend || 500), step: 5, r: 'aaaa', p: u.papel || '', ben: u.quick ? 'Cadastrada só com as macros' : 'Rende ' + nf0.format(u.rend || 0) + ' g', obs: '', freq: '',
+    prep: [['Ingredientes', (u.ing || []).length ? (u.ing || []).map(x => esc(x.nm) + ' ' + nf0.format(x.g) + ' g').join(' · ') : 'Cadastrada só com as macros por 100 g.']].concat(u.passo ? [['Preparo', esc(u.passo).replace(/\n/g, '<br>')]] : []) }; }
   const BUILT = {};
   function mk(kind, o) {
     if (!window.ALIM_BUILD) return null;
@@ -119,6 +119,7 @@
   ACT.pdbase = function (b) { const o = U.ov; readProd(o); o.p.base = b.dataset.v; renderOv(); };
   function prodOpen(p, edit) { setOv({ k: 'prod', p, edit: !!edit }); setTimeout(() => paintFotos($('#layer')), 50); }
   ACT.pdnew = function () { prodOpen(prodNew()); };
+  window.V45R_PROD = function (nome, then) { const p = prodNew(); p.nome = nome || ''; setOv({ k: 'prod', p, then }); };
   ACT.pdedit = function (b) { const p = DP()[b.dataset.id]; if (!p) return; prodOpen(JSON.parse(JSON.stringify(p.raw || p)), true); };
   INP.pdfoto = async function (t, e) {
     if (e && e.type !== 'change') return; const f = t.files && t.files[0]; if (!f) return; const o = U.ov; readProd(o);
@@ -356,6 +357,8 @@
   };
   ACT.uredit = function (b) { const u = DU()[b.dataset.id]; if (!u) return; setOv({ k: 'urec', u: JSON.parse(JSON.stringify(u)), edit: true }); };
   ACT.urdelr = function () { const id = U.ov.u.id; DU()[id] = { del: 1, at: Date.now() }; dropRecipe('al_' + id); save(); U.ov = null; nav({ tab: 'receitas', ak: 'r', cat: null, rid: null }, true); toast('Receita apagada.'); };
+  /* v4.6: receita só com as macros (cadastro rápido pela busca) */
+  window.V45R_QUICK = function (nome, n, por) { const id = uid('ur_'), rec = { id, nome, cat: 'Minhas receitas', ing: [], rend: 0, por: por || 150, passo: '', n, quick: 1, at: Date.now() }; DU()[id] = rec; save(); const r = putRecipe('u', rec, true); if (r) r._at = rec.at; return r; };
   /* botão Editar no cartão de produto e de receita própria */
   const _rr = renderRecipe;
   renderRecipe = function (r) {
@@ -403,8 +406,8 @@
     if (o && o.k === 'terc') return tercSheet(o);
     if (o && o.k === 'urec') return urecSheet(o);
     if (o && o.k === 'xpick' && !o.old) {
-      if (!o.kd || o.kd === 'rec0') o.kd = (D.log && Object.keys(D.log).some(k => k.indexOf(((selP() || {}).id || '-') + '|') === 0)) ? 'rec' : 'r';
-      const tabs = [['rec', 'Recentes'], ['mais', 'Mais comidos'], ['fav', 'Favoritas'], ['r', 'Receita'], ['a', 'Alimento'], ['t', 'Tudo']];
+      if (!o.kd || o.kd === 'rec0') o.kd = 't';
+      const tabs = [['t', 'Tudo'], ['rec', 'Recentes'], ['mais', 'Mais comidos'], ['fav', 'Favoritas'], ['r', 'Receita'], ['a', 'Alimento']];
       const head = '<div class="chips ppkind xtabs">' + tabs.map(z => '<button type="button" class="chip' + (o.kd === z[0] ? ' on' : '') + '" data-a="xpk" data-v="' + z[0] + '">' + z[1] + '</button>').join('') + '</div>';
       const extra = '<div class="btnrow xmore"><button type="button" class="btn sm" data-a="tercgo">' + ic('bag', 'sm') + ' Feito por outros</button><button type="button" class="btn sm" data-a="pdnew">' + ic('box', 'sm') + ' Produto de marca</button></div>';
       if (['rec', 'mais', 'fav'].indexOf(o.kd) >= 0) {
