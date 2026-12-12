@@ -27,8 +27,8 @@
     const o = st.opts, n = st.amount;
     const lots = n > LOT_MAX ? 2 : 1;
     const perN = n / lots;
-    /* v4.6: inteiros, metade só claras ou só claras (2 claras de 33 g por ovo) */
-    const cl = o.claras || 'inteiro', wN = cl === 'claras' ? 0 : cl === 'misto' ? Math.ceil(n / 2) : n, clN = (n - wN) * 2;
+    /* v4.6.2: inteiros, metade só claras ou só claras (a clara do mesmo ovo, ≈ 33 g; a gema sai) */
+    const cl = o.claras || 'inteiro', wN = cl === 'claras' ? 0 : cl === 'misto' ? Math.ceil(n / 2) : n, clN = n - wN;
     const wholeG = wN * EGG_G, whiteG = clN * 33, eggG = wholeG + whiteG;
     const fatG = Math.max(o.pan === 'steel' ? 10 : 5, Math.round(FAT_PER[o.pan] * n));
     const butter = o.fat === 'butter' ? fatG : o.fat === 'mix' ? Math.round(fatG / 2) : 0;
@@ -51,7 +51,7 @@
     const r = [];
     if (c.wN) r.push({ name: 'Ovos (anda)', sub: 'grandes, cerca de 50 g sem casca',
       vs: c.wN + ' ovos', ps: nf0.format(c.wN / L) + ' ovos', h: '≈ ' + nf0.format(multi ? c.wholeG / L : c.wholeG) + ' g' });
-    if (c.clN) r.push({ name: 'Claras', sub: '2 claras no lugar de cada ovo (≈ 33 g cada); guarde as gemas para outra receita',
+    if (c.clN) r.push({ name: 'Claras', sub: 'só a clara do ovo (≈ 33 g cada); guarde as gemas para outra receita',
       vs: c.clN + ' claras', ps: nf0.format(c.clN / L) + ' claras', h: '≈ ' + nf0.format(multi ? c.whiteG / L : c.whiteG) + ' g' });
     if (c.butter > 0) r.push({ name: 'Manteiga (makhan)', sub: 'sem sal', vs: g(c.butter), ps: g(Math.round(c.butter / L)),
       h: '≈ ' + spoon((multi ? c.butter / L : c.butter) / 5, 'colher de chá', 'colheres de chá') });
@@ -94,7 +94,7 @@
 
     s.push({ id: 'bater', title: 'Bater com o sal', body: '<ul>' +
       '<li>Quebre ' + (L > 1 ? '<b>' + perN + ' ovos</b> por tigela' : '<b>' + c.n + (c.n === 1 ? ' ovo' : ' ovos') + '</b> numa tigela') + ' (quebre num copo antes, se tiver medo de casca).</li>' +
-      (c.clN ? '<li><b>Claras:</b> ' + (c.wN ? 'use ' + c.wN + ' ovos inteiros e mais ' : 'use só ') + c.clN + ' claras (2 para cada ovo trocado). Separe a gema com a casca ou com a mão limpa; guarde as gemas tampadas na geladeira por até 2 dias.</li>' + (c.wN ? '' : '<li>Só claras cozinham mais rápido e secam fácil: fogo baixo e tire ainda brilhantes.</li>') : '') +
+      (c.clN ? '<li><b>Claras:</b> ' + (c.wN ? 'use ' + c.wN + ' ovos inteiros e mais ' : 'use só ') + c.clN + (c.clN === 1 ? ' clara' : ' claras') + ' (só a clara desses ovos). Separe a gema com a casca ou com a mão limpa; guarde as gemas tampadas na geladeira por até 2 dias.</li>' + (c.wN ? '' : '<li>Só claras cozinham mais rápido e secam fácil: fogo baixo e tire ainda brilhantes.</li>') : '') +
       '<li>Junte <b>' + gfmt(L > 1 ? Math.round(c.salt / L * 10) / 10 : c.salt) + ' g</b> de sal.</li>' +
       '<li>Bata com garfo ou fouet por <b>30 segundos</b>, até ficar com cor uniforme e sem fios de clara.</li>' +
       '</ul><p class="tip">Por quê: o sal no ovo cru afrouxa as proteínas, e o ovo sai mais macio e solta menos água. Salgar no fim deixa o ovo mais duro.</p>',

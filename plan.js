@@ -1124,6 +1124,7 @@
         : '<p class="hint">Nenhuma outra opção para este lugar.</p>') +
       ((D.people || []).length > 1 && it ? '<div class="pjwho"><small>Para quem</small><div class="chips">' + D.people.map(p => '<button type="button" class="chip' + (!x.who || !x.who.length || x.who.indexOf(p.id) >= 0 ? ' on' : '') + '" data-a="pjwho" data-p="' + p.id + '"' + pk + '>' + esc(p.name.split(' ')[0]) + '</button>').join('') + '</div></div>' : '') +
       '<div class="pjb">' + (it && !it.simple ? '<button type="button" class="btn sm pri" data-a="pjedit"' + pk + '>' + ic('book', 'sm') + ' Abrir a receita</button>' : '') +
+      (it ? '<button type="button" class="btn sm" data-a="pjrep"' + pk + '>' + ic('copy', 'sm') + ' Repetir…</button>' : '') +
       '<button type="button" class="btn sm" data-a="ppick" data-i="' + i + '" data-j="' + j + '" data-n="' + n + '">Mais opções…</button></div>';
     document.body.appendChild(d); POP = d;
     const r = el.getBoundingClientRect(), W = Math.min(300, window.innerWidth - 16);

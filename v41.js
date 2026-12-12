@@ -134,8 +134,10 @@
     } else return;
     ['kcal', 'prot', 'carb', 'fat'].forEach(x => { g[x] = String(Math.max(0, Math.round(v[x]))); });
   }
-  function kidKcal(age, F) {
+  function kidKcal(age, F, act) {
     const a = Math.max(1, Math.min(18, Math.round(age || 0)));
+    /* v4.7: coluna "ativa" da mesma tabela (Diretrizes dos EUA 2020–2025); é o padrão das crianças */
+    if (act !== 'mod') return (F ? [1000, 1000, 1400, 1400, 1600, 1600, 1800, 1800, 2000, 2000, 2200, 2200, 2200, 2400, 2400, 2400, 2400, 2400] : [1000, 1000, 1400, 1600, 1800, 1800, 2000, 2000, 2200, 2200, 2400, 2600, 2800, 3000, 3200, 3200, 3200, 3200])[a - 1];
     const TF = [900, 1000, 1200, 1200, 1200, 1400, 1400, 1400, 1600, 1600, 1800, 1800, 2000, 2000, 2000, 2000, 2000, 2000];
     const TM = [900, 1000, 1400, 1400, 1400, 1600, 1600, 1600, 1800, 1800, 2000, 2200, 2200, 2400, 2600, 2800, 2800, 2800];
     return (F ? TF : TM)[a - 1];
@@ -147,7 +149,7 @@
     if (!tmb && peso && b.alt && age) tmb = 10 * peso + 6.25 * b.alt - 5 * age + (sexo === 'F' ? -161 : 5);
     const kid = age != null && age < 18, obj = kid ? 'crianca' : objOf(p);
     /* crianças: abaixo de 7 anos (ou sem bioimpedância) pela tabela de calorias por idade das Diretrizes Alimentares dos EUA 2020–2025 (atividade moderada) */
-    const sx0 = b.sexo || p.sexo, dga = kid ? (sx0 ? kidKcal(age, sx0 === 'F') : (kidKcal(age, true) + kidKcal(age, false)) / 2) : 0, byAge = kid && (age < 7 || !tmb);
+    const sx0 = b.sexo || p.sexo, act = (r && r.atv) || p.katv || 'ativo', dga = kid ? (sx0 ? kidKcal(age, sx0 === 'F', act) : (kidKcal(age, true, act) + kidKcal(age, false, act)) / 2) : 0, byAge = kid && (age < 7 || !tmb);
     if (!tmb && !kid) return age == null ? 'sem bioimpedância e sem data de nascimento' : 'sem bioimpedância (peso e massa magra ou taxa basal)';
     let exAvg = 0; if (!kid && window.burnedDay) { let n = 0; for (let i = 1; i <= 14; i++) { const bu = burnedDay(p, addDays(todayIso(), -i)); if (bu) { exAvg += bu.exK; n++; } } exAvg = n ? exAvg / 14 : 0; }
     const tdee = kid ? (byAge ? dga : Math.max(dga * 0.8, Math.min(dga * 1.25, tmb * 1.6))) : tmb * 1.22 + exAvg; /* mesmo modelo do Diário: sono 0,95 + acordado 1,35 da basal, mais a média de exercício das 2 últimas semanas */
@@ -181,7 +183,7 @@
     const cell = (pid, kind, k, v, lab, grp, step) => '<td' + (grp ? ' class="grp"' : '') + '><div class="mc"><input type="text" inputmode="decimal" autocomplete="off" value="' + esc(v) + '" aria-label="' + esc(lab) + '" data-i="mallv" data-p="' + pid + '" data-t="' + kind + '" data-k="' + k + '"' + (locked(pid, k) ? ' class="lkd" readonly' : '') + '>' +
       (step && !locked(pid, k) ? '<span class="stp"><button type="button" data-a="mgstep" data-p="' + pid + '" data-k="' + k + '" data-d="1" aria-label="Mais">▲</button><button type="button" data-a="mgstep" data-p="' + pid + '" data-k="' + k + '" data-d="-1" aria-label="Menos">▼</button></span>' : '') + lockB(pid, k) + '</div></td>';
     const tb = D.people.filter(p => o.rows[p.id]).map(p => { const r = o.rows[p.id], a = ageOf(p), e = ['prot', 'carb', 'fat'].reduce((s, x) => s + num(r.g[x]) * EK[x], 0), kc = num(r.g.kcal), bad = kc > 0 && Math.abs(e - kc) / kc > 0.05;
-      return '<tr><th class="nm" scope="row" title="' + esc(p.name) + '"><span>' + esc(p.name) + (a != null ? ' <small>' + a + ' anos</small>' : '') + '</span><button type="button" class="iconb sm" data-a="mgen" data-p="' + p.id + '" title="Gerar ' + esc(p.name) + ' pela bioimpedância e objetivo" aria-label="Gerar ' + esc(p.name) + '">' + ic('swap', 'sm') + '</button>' + (bad ? '<small class="mbad">macros = ' + nf0.format(e) + ' kcal</small>' : '') + '</th>' +
+      return '<tr><th class="nm" scope="row" title="' + esc(p.name) + '"><span>' + esc(p.name) + (a != null ? ' <small>' + a + ' anos</small>' : '') + (a != null && a < 18 ? ' <select class="inp sm matv" data-i="matv" data-p="' + p.id + '" title="Atividade (para a tabela de calorias por idade)"><option value="ativo"' + ((r.atv || 'ativo') === 'ativo' ? ' selected' : '') + '>ativa</option><option value="mod"' + (r.atv === 'mod' ? ' selected' : '') + '>moderada</option></select>' : '') + '</span><button type="button" class="iconb sm" data-a="mgen" data-p="' + p.id + '" title="Gerar ' + esc(p.name) + ' pela bioimpedância e objetivo" aria-label="Gerar ' + esc(p.name) + '">' + ic('swap', 'sm') + '</button>' + (bad ? '<small class="mbad">macros = ' + nf0.format(e) + ' kcal</small>' : '') + '</th>' +
         '<td><input type="date" class="mdate" value="' + esc(r.nasc || '') + '" data-i="mnasc" data-p="' + p.id + '" aria-label="Nascimento de ' + esc(p.name) + '"></td>' +
         MAC.map((k, i) => cell(p.id, 'g', k, r.g[k], colL[k][0] + ' de ' + p.name, i === 0, true)).join('') +
         MI.map((m, i) => cell(p.id, m.g ? 'g' : 'm', m.k, m.g ? r.g[m.k] : r.m[m.k], m.l + ' de ' + p.name, i === 0, false)).join('') +
@@ -191,10 +193,10 @@
       '<div class="btnrow"><button type="button" class="btn pri" data-a="mallsave">Salvar todos</button><button type="button" class="btn" data-a="medit">Voltar</button></div>';
   };
   const _md = mallDraft;
-  mallDraft = function () { const o = _md.apply(this, arguments); D.people.forEach(p => { const r = o.rows[p.id]; if (!r) return; r.nasc = p.nasc || ''; r.obj = objOf(p); }); o.orig = JSON.parse(JSON.stringify(o.rows)); return o; };
+  mallDraft = function () { const o = _md.apply(this, arguments); D.people.forEach(p => { const r = o.rows[p.id]; if (!r) return; r.nasc = p.nasc || ''; r.obj = objOf(p); r.atv = p.katv || 'ativo'; }); o.orig = JSON.parse(JSON.stringify(o.rows)); return o; };
   const _ms = ACT.mallsave;
   ACT.mallsave = function () {
-    const o = U.ov; if (o && o.rows) D.people.forEach(p => { const r = o.rows[p.id]; if (!r) return; if (r.nasc !== (p.nasc || '')) { p.nasc = r.nasc || undefined; }
+    const o = U.ov; if (o && o.rows) D.people.forEach(p => { const r = o.rows[p.id]; if (!r) return; if (r.nasc !== (p.nasc || '')) { p.nasc = r.nasc || undefined; } if (r.atv) p.katv = r.atv;
       if (r.obj && r.obj !== objOf(p)) { p.objs = p.objs || []; if (p.objs[0]) p.objs[0].t = r.obj; else p.objs.unshift({ t: r.obj }); } });
     return _ms.apply(this, arguments);
   };
@@ -211,6 +213,7 @@
   const _mv = INP.mallv;
   INP.mallv = function (t, e) { _mv.apply(this, arguments); if (e && e.type === 'change' && t.dataset.t === 'g' && ['kcal', 'prot', 'carb', 'fat'].indexOf(t.dataset.k) >= 0) { rebalance(U.ov.rows[t.dataset.p], t.dataset.p, t.dataset.k); rowSync(t.dataset.p); } };
   INP.mnasc = function (t) { const r = U.ov && U.ov.rows[t.dataset.p]; if (r) r.nasc = t.value; };
+  INP.matv = function (t) { const r = U.ov && U.ov.rows[t.dataset.p]; if (r) r.atv = t.value; };
   INP.mobj = function (t) { const r = U.ov && U.ov.rows[t.dataset.p]; if (r) r.obj = t.value; };
 
   /* ---------- Metas: objetivos em ordem (principal, secundário…), valor, data e viabilidade ---------- */
