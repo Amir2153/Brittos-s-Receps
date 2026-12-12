@@ -49,45 +49,67 @@
   function sumN(list) { const o = { kcal: 0, prot: 0, carb: 0, fat: 0, fiber: 0, sat: 0, na: 0, addsugar: 0, ca: 0, fe: 0, k: 0 }; list.forEach(x => Object.keys(o).forEach(k => { o[k] += x[k] || 0; })); return o; }
   function hideK(m, id) { return m + '|' + id; }
   /* linhas de uma refeição: o que foi planejado no calendário (gramas a preencher) + o que a pessoa registrou */
+  /* v4.6.1: cada item salvo é uma linha própria (e.iid), mesmo com a mesma receita duas vezes; e.who = só algumas pessoas */
+  const rkE = e => (e.iid ? e.id + '~' + e.iid : e.id), rkI = it => (it.iid ? it.rid + '~' + it.iid : it.rid);
+  const forP = (e, p) => !e.who || !e.who.length || e.who.indexOf(p.id) >= 0;
   function mealRows(p, d, mid) {
-    const L = logOf(p.id, d), items = L ? L.items : [], hide = (L && L.hide) || [];
-    const ids = calOf(d).filter(e => e.k === mid && e.id !== '_s' && hide.indexOf(hideK(mid, e.id)) < 0).map(e => e.id);
-    items.forEach(it => { if (it.k === mid && ids.indexOf(it.rid) < 0) ids.push(it.rid); });
-    return ids.filter((x, i) => ids.indexOf(x) === i).map(id => { const r = R(id); if (!r) return null; const it = items.find(x => x.k === mid && x.rid === id); const pl = calOf(d).find(e => e.k === mid && e.id === id);
-      return { id, r, it, g: it ? it.g : 0, n: it ? itNut(it) : itNut({ g: 0 }), planned: !!pl, e: pl }; }).filter(Boolean);
+    const L = logOf(p.id, d), items = L ? L.items : [], hide = (L && L.hide) || [], seen = {}, zs = [];
+    calOf(d).forEach(e => { if (e.k !== mid || e.id === '_s' || !forP(e, p)) return; const rk = rkE(e); if (hide.indexOf(hideK(mid, rk)) >= 0 || seen[rk]) return; seen[rk] = 1; zs.push({ rk, id: e.id, e }); });
+    items.forEach(it => { if (it.k !== mid) return; const rk = rkI(it); if (seen[rk]) return; seen[rk] = 1; zs.push({ rk, id: it.rid }); });
+    return zs.map(z => { const r = R(z.id); if (!r) return null; const it = items.find(x => x.k === mid && rkI(x) === z.rk);
+      return { id: z.rk, rid: z.id, r, it, g: it ? it.g : 0, n: it ? itNut(it) : itNut({ g: 0 }), planned: !!z.e, e: z.e }; }).filter(Boolean);
   }
+  /* nutrição por 100 g do item como foi salvo (variação, opções e quantidade dele), não do estado da receita aberta */
+  function entrySnap(e, r) {
+    const keep = S[r.id]; delete S[r.id];
+    try {
+      const st = stateOf(r), v = e.v;
+      if (v && r.variants && v !== st.v && r.variants.some(z => z.id === v)) { st.v = v; st.amount = E(r, st).amount.def; applyVariantOpts(r, st); }
+      if (e.a) st.amount = e.a; applyEntryOpts(st, e.o);
+      if (!e.o) return snap(r);
+      const c = r.compute(st), mx = mixOf(r, st, c), n = mixNutri(mx.comps, mx.cookedG), o = {};
+      SNAPK.forEach(k => { o[k] = Math.round((n[k] || 0) * 100) / 100; }); return o;
+    } catch (err) { return snap(r); } finally { if (keep) S[r.id] = keep; else delete S[r.id]; }
+  }
+  window.ENTRY_SNAP = entrySnap;
   function dayIn(p, d) { const L = logOf(p.id, d); return sumN(((L && L.items) || []).filter(it => it.g > 0).map(itNut)); }
   window.dayIn = dayIn;
 
   /* ---------- registro: gravar gramas, trocar, excluir ---------- */
-  function setG(p, d, k, rid, g) {
-    const L = logOf(p.id, d, true), r = R(rid); let it = L.items.find(x => x.k === k && x.rid === rid);
-    if (!it) { it = { k, rid, g: 0, n: snap(r) }; L.items.push(it); }
+  function setG(p, d, k, rk, g) {
+    const rid = String(rk).split('~')[0], iid = String(rk).split('~')[1], L = logOf(p.id, d, true), r = R(rid); let it = L.items.find(x => x.k === k && rkI(x) === rk);
+    if (!it) { const e = calOf(d).find(x => x.k === k && rkE(x) === rk); it = { k, rid, g: 0, n: e ? entrySnap(e, r) : snap(r) }; if (iid) it.iid = iid; L.items.push(it); }
     it.g = g; return it;
   }
   setItem = function (k, rid, g) { const p = selP(); return setG(p, U.sel || todayIso(), k, rid, g); };
   function dropIt(p, d, m, id) {
-    const L = logOf(p.id, d, true), it = L.items.find(x => x.k === m && x.rid === id);
-    L.items = L.items.filter(x => !(x.k === m && x.rid === id));
-    if (calOf(d).some(e => e.k === m && e.id === id)) { L.hide = L.hide || []; if (L.hide.indexOf(hideK(m, id)) < 0) L.hide.push(hideK(m, id)); }
+    const L = logOf(p.id, d, true), it = L.items.find(x => x.k === m && rkI(x) === id);
+    L.items = L.items.filter(x => !(x.k === m && rkI(x) === id));
+    if (calOf(d).some(e => e.k === m && rkE(e) === id)) { L.hide = L.hide || []; if (L.hide.indexOf(hideK(m, id)) < 0) L.hide.push(hideK(m, id)); }
     return it;
   }
   let dirty = false;
   INP.dg = function (t) {
     const p = selP(); if (!p) return; const g = Math.max(0, Math.min(5000, parseFloat(String(t.value).replace(',', '.')) || 0));
     setG(p, U.sel, t.dataset.k, t.dataset.id, g); save(); dirty = true;
-    const row = t.closest('.dit'), it = (logOf(p.id, U.sel) || { items: [] }).items.find(x => x.k === t.dataset.k && x.rid === t.dataset.id);
+    const row = t.closest('.dit'), it = (logOf(p.id, U.sel) || { items: [] }).items.find(x => x.k === t.dataset.k && rkI(x) === t.dataset.id);
     const ds = $('.dsum'); if (ds) ds.innerHTML = dsumIn(dayIn(p, U.sel), p.goal.kcal || 0);
     if (row && it) { const n = itNut(it); const s = row.querySelector('.dik'); if (s) s.textContent = nf0.format(n.kcal); const m = row.querySelector('.dim'); if (m) m.innerHTML = macroCells(n, p); }
   };
   document.addEventListener('focusout', e => { if (dirty && e.target && e.target.dataset && e.target.dataset.i === 'dg') { dirty = false; setTimeout(() => { if (!(document.activeElement && document.activeElement.dataset && document.activeElement.dataset.i === 'dg')) rerender(); }, 50); } });
   document.addEventListener('keydown', e => { if (e.key === 'Enter' && e.target && e.target.dataset && e.target.dataset.i === 'dg') e.target.blur(); });
+  ACT.openE = function (b) {
+    const d = U.sel || todayIso(), rk = b.dataset.id, rid = rk.split('~')[0], e = calOf(d).find(x => x.k === b.dataset.k && rkE(x) === rk);
+    if (e && window.OPEN_WITH) { OPEN_WITH(rid, e.v, { o: e.o || {}, a: e.a }); return; }
+    ACT.open({ dataset: { id: rid, v: b.dataset.v || '' } });
+  };
   ACT.xdel = function (b) { const p = selP(); if (!p) return; dropIt(p, U.sel, b.dataset.k, b.dataset.id); save(); rerender(); toast('Tirado do registro de ' + p.name + '.'); };
   ACT.xrec = function (b) {
     const o = U.ov, p = selP(); if (!p) return; const d = U.sel; let g = 0;
     if (o.old) { const it = dropIt(p, d, o.m, o.old); g = it ? it.g : 0; }
     const L = logOf(p.id, d, true); if (L.hide) L.hide = L.hide.filter(x => x !== hideK(o.m, b.dataset.id));
-    setG(p, d, o.m, b.dataset.id, g); save(); U.ov = null; rerender(); toast(o.old ? 'Trocado.' : 'Adicionado em ' + mName(d, o.m) + '.');
+    let rk = b.dataset.id; if (L.items.some(x => x.k === o.m && x.rid === rk) || calOf(d).some(e => e.k === o.m && e.id === rk && forP(e, p))) rk = rk + '~' + newIid();
+    setG(p, d, o.m, rk, g); save(); U.ov = null; rerender(); toast(o.old ? 'Trocado.' : 'Adicionado em ' + mName(d, o.m) + '.');
   };
   INP.water = function (t) { const p = selP(); if (!p) return; const L = logOf(p.id, U.sel, true); L.water = Math.max(0, Math.min(10000, Number(t.value) || 0)); save(); const b = $('#wbar'); if (b) b.style.width = clamp(pct(L.water, p.goal.agua || 2000), 0, 100) + '%'; };
   ACT.wadd = function (b) { const p = selP(); if (!p) return; const L = logOf(p.id, U.sel, true), v = Number(b.dataset.v); L.water = v ? (L.water || 0) + v : 0; save(); rerender(); };
@@ -140,7 +162,7 @@
         const ib = ' data-k="' + esc(m.id) + '" data-id="' + x.id + '"';
         /* v4.5: linha 1 = nome, trocar e excluir; linha 2 = macros e % da meta, kcal e gramas */
         const gp = x.e && x.e.gp && x.e.gp[p.id] > 0 ? Math.round(x.e.gp[p.id]) : (x.e && x.e.sob && x.e.sob.pp > 0 ? Math.round(x.e.sob.pp) : 0);
-        return '<div class="dit dit45"><div class="dit1"><button type="button" class="rlink" data-a="open" data-id="' + x.r.id + '"' + (x.e && x.e.v ? ' data-v="' + esc(x.e.v) + '"' : '') + '>' + esc(x.e ? entryName(x.e, x.r) : x.r.title) + '</button>' +
+        return '<div class="dit dit45"><div class="dit1"><button type="button" class="rlink" data-a="openE" data-k="' + esc(m.id) + '" data-id="' + esc(x.id) + '"' + (x.e && x.e.v ? ' data-v="' + esc(x.e.v) + '"' : '') + '>' + esc(x.e ? entryName(x.e, x.r) : x.r.title) + (x.e && x.e.who && x.e.who.length < (D.people || []).length ? ' <small class="pwho">só ' + esc(D.people.filter(q => x.e.who.indexOf(q.id) >= 0).map(q => q.name.split(' ')[0]).join(', ')) + '</small>' : '') + '</button>' +
           '<span class="xbtns"><button type="button" class="iconb sm" data-a="xswap"' + ib + ' aria-label="Trocar" title="Trocar">' + ic('swap', 'sm') + '</button><button type="button" class="iconb sm" data-a="xdel"' + ib + ' aria-label="Excluir" title="Excluir">' + ic('trash', 'sm') + '</button></span></div>' +
           '<div class="dit2"><div class="dim sm">' + macroCells(x.n, p) + '</div><span class="dik">' + nf0.format(x.n.kcal) + '</span><label class="dgin"><input type="number" inputmode="decimal" min="0" max="5000" step="5" placeholder="' + (gp || 0) + '" value="' + (x.g || '') + '" data-i="dg"' + ib + ' aria-label="Gramas de ' + esc(x.r.title) + ' que ' + esc(p.name) + ' comeu"><span>g</span></label></div>' +
           (x.planned && !x.g ? '<small class="dpl">planejado' + (gp ? ': ' + gp + ' g para ' + esc(p.name) + (x.e && x.e.sob ? ' (sobra do lote)' : '') : '') + '</small>' : '') + '</div>';

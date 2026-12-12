@@ -277,15 +277,18 @@
     return g;
   }
   const NUT = {};
-  function nutOf(key) {
+  function nutOf(key, sn) {
+    if (sn && !(sn.o && Object.keys(sn.o).length)) sn = null;
+    const ck0 = key; if (sn) key = key + '|' + JSON.stringify(sn.o) + '|' + (sn.a || '');
     if (NUT[key]) return NUT[key];
-    const it = byKey(key); let o = { kcal: 0, prot: 0, carb: 0, fat: 0 };
+    const it = byKey(ck0); let o = { kcal: 0, prot: 0, carb: 0, fat: 0 };
     if (it && it.simple) { const a = SIMPLE_N[it.simple.id] || [100, 3, 15, 3]; o = { kcal: a[0], prot: a[1], carb: a[2], fat: a[3] }; }
     else if (it) {
       const r = R(it.id), keep = S[r.id]; delete S[r.id];
       try {
         const st = stateOf(r);
         if (it.v && r.variants && it.v !== st.v) { st.v = it.v; st.amount = E(r, st).amount.def; applyVariantOpts(r, st); }
+        if (sn) { applyEntryOpts(st, sn.o); if (sn.a > 0) st.amount = sn.a; }
         const c = r.compute(st), mx = mixOf(r, st, c), n = mixNutri(mx.comps, mx.cookedG);
         NK.forEach(k => { o[k] = n[k] || 0; });
       } catch (e) { const m = r.m || {}; o = { kcal: m.kcal || 0, prot: m.prot || 0, carb: m.carb || 0, fat: m.fat || 0 }; }
@@ -300,15 +303,24 @@
   function portions(list, mi, G, sh) {
     const T = (sh == null ? SHARE[mi] : sh) * G.kcal;
     const wf = it => { if (it.simple) { const p = it.simple.p; return /^(G)$/.test(p) ? 0.12 : p === 'V' ? 0.25 : 0.5; } return 1; };
-    const L = list.map(x => { const it = x.key && byKey(x.key); if (!it) return null; const n = nutOf(x.key); return n.kcal > 0 ? { x, it, n, w: wf(it) } : null; }).filter(Boolean);
+    const L = list.map(x => { const it = x.key && byKey(x.key); if (!it) return null; const n = nutOf(x.key, snapX(x)); return n.kcal > 0 ? { x, it, n, w: wf(it), fw: whoFrac(x.who, G) } : null; }).filter(Boolean);
     const base = L.filter(o => !o.x.extra), tw = (base.length ? base : L).reduce((s2, o) => s2 + o.w, 0) || 1;
     L.forEach(o => {
-      let g = o.x.g > 0 ? o.x.g : T * o.w / (o.x.extra && base.length ? tw + o.w : tw) / o.n.kcal * 100;
-      const cap = (o.it.simple ? (SIMPLE_MAX[o.it.simple.id] || 150) : alimIt(o.it) ? 250 : 450) * G.n; if (!(o.x.g > 0) && g > cap) g = cap;
+      let g = o.x.g > 0 ? o.x.g : T * o.w / (o.x.extra && base.length ? tw + o.w : tw) / o.n.kcal * 100 * o.fw.f;
+      const cap = (o.it.simple ? (SIMPLE_MAX[o.it.simple.id] || 150) : alimIt(o.it) ? 250 : 450) * (o.fw.n || G.n); if (!(o.x.g > 0) && g > cap) g = cap;
       o.g = g; o.t = {}; NK.forEach(k => { o.t[k] = (o.n[k] || 0) * g / 100; });
     });
     return L;
   }
+  /* v4.6.1: item com opções próprias (x.snap.o) e item só para algumas pessoas (x.who) */
+  function snapX(x) { return x && x.snap && x.sk === x.key && x.snap.o ? x.snap : null; }
+  function whoFrac(who, G) {
+    const ps = D.people || []; if (!who || !who.length || who.length >= ps.length) return { f: 1, n: 0 };
+    const kc = p => (p.goal && p.goal.kcal) || 0, all = ps.reduce((a, p) => a + kc(p), 0), sub = ps.filter(p => who.indexOf(p.id) >= 0).reduce((a, p) => a + kc(p), 0);
+    return { f: all > 0 ? sub / all : who.length / ps.length, n: who.length };
+  }
+  window.PLAN_WHO = whoFrac;
+  function whoTag(x) { const ps = D.people || []; if (!x.who || !x.who.length || x.who.length >= ps.length) return ''; return ' <small class="pwho">só ' + esc(ps.filter(p => x.who.indexOf(p.id) >= 0).map(p => p.name.split(' ')[0]).join(', ')) + '</small>'; }
   function mealNut(keys, mi, G, sh, xs) {
     const out = { kcal: 0, prot: 0, carb: 0, fat: 0 }; if (!G) return out;
     const list = xs || keys.map(k => ({ key: k })); if (!list.length) return out;
@@ -434,7 +446,7 @@
       const tags = (ro.length ? ro : [x.slot]).filter(s => need.indexOf(s) >= 0 || s === x.slot).map(slotTag).join('');
       const pk = ' data-i="' + i + '" data-j="' + j + '" data-n="' + n + '"';
       h += '<div class="pit"><div class="pit1"><button type="button" class="ptags" data-a="ppick"' + pk + ' aria-label="Escolher ' + esc((SLOTN[x.slot] || 'item').toLowerCase()) + '">' + tags + '</button>' +
-        (x.none ? '<button type="button" class="pnm pempty pnone" data-a="ppick"' + pk + '>Sem ' + esc((SLOTN[x.slot] || '').toLowerCase()) + '</button>' : it ? (it.simple ? '<span class="pnm" data-pj="' + i + ',' + j + ',' + n + '" tabindex="0">' + esc(it.short) + '</span>' : '<button type="button" class="rlink pnm" data-pj="' + i + ',' + j + ',' + n + '" data-a="open" data-id="' + it.id + '"' + (it.v ? ' data-v="' + esc(it.v) + '"' : '') + ' title="' + esc(it.label) + '">' + esc(it.short) + '</button>')
+        (x.none ? '<button type="button" class="pnm pempty pnone" data-a="ppick"' + pk + '>Sem ' + esc((SLOTN[x.slot] || '').toLowerCase()) + '</button>' : it ? (it.simple ? '<span class="pnm" data-pj="' + i + ',' + j + ',' + n + '" tabindex="0">' + esc(it.short) + '</span>' : '<button type="button" class="rlink pnm" data-pj="' + i + ',' + j + ',' + n + '" data-a="open" data-id="' + it.id + '"' + (it.v ? ' data-v="' + esc(it.v) + '"' : '') + ' title="' + esc(it.label) + '">' + esc(it.short) + (snapX(x) && x.snap.od ? ' · ' + esc(x.snap.od) : '') + whoTag(x) + '</button>')
           : '<button type="button" class="pnm pempty" data-a="ppick"' + pk + '>Escolher ' + esc((SLOTN[x.slot] || '').toLowerCase()) + '</button>') +
         (o && B ? '<span class="pik">' + g0(o.t.kcal * B.f) + '</span>' : '') +
         '<button type="button" class="iconb sm" data-a="pswap2"' + pk + ' aria-label="Sortear outro">' + ic('swap', 'sm') + '</button></div>' +
@@ -505,7 +517,7 @@
       const e = it.simple ? { k: m.k, id: '_s', s: it.simple.id, nm: it.simple.label } : { k: m.k, id: it.id };
       if (!it.simple && it.v) { const r = R(it.id), v = r.variants.find(z => z.id === it.v); e.v = it.v; e.vl = v ? v.label : it.v; e.vt = (r.family || r.title) + (v ? ' · ' + v.label : ''); }
       if (!it.simple && qd[it.key] && qd[it.key].a > 0) e.a = qd[it.key].a;
-      e.pj = 1; out.push(e);
+      e.pj = 1; e.iid = newIid(); if (x.who && x.who.length && x.who.length < (D.people || []).length) e.who = x.who.slice(); out.push(e);
     }));
     return out;
   };
@@ -701,6 +713,7 @@
       const v = e.v || (e.id === 'friedrice' ? 'fried' : null);
       if (v && r.variants && v !== st.v && r.variants.some(z => z.id === v)) { st.v = v; st.amount = E(r, st).amount.def; applyVariantOpts(r, st); }
       if (e.a) st.amount = e.a;
+      applyEntryOpts(st, e.o);
       rows = r.compute(st).rows.filter(x => !x.off).map(rowMap);
     } catch (err) { rows = []; }
     finally { if (keep) S[r.id] = keep; else delete S[r.id]; }
@@ -771,10 +784,12 @@
       calOf(d).forEach(e => {
         if (e.id === '_s') { const k = e.nm || e.s; simple[k] = (simple[k] || 0) + 1; return; }
         const r = R(e.id); if (!r) return;
-        const vis = visOf(e, d), f = (base + vis) / base, rows = rowsFor(e), nm = entryName(e, r);
+        const vis = visOf(e, d), f = (base + vis) / base * (e.who && !e.o ? whoFrac(e.who).f : 1), rows = rowsFor(e), nm = entryName(e, r);
         per.push({ d, e, r, nm, f, rows });
         rows.forEach(x => {
-          const disp = canonDisp(x); if (isWater(disp)) return;
+          let disp = canonDisp(x); if (isWater(disp)) return;
+          /* v4.6.1: claras viram ovos na compra (1 clara = 1 ovo; a gema fica para outra receita) */
+          if (/^claras?\b/.test(disp)) { const mc = String(x.q).replace(/<[^>]*>/g, '').match(/([\d.,]+)\s*(g|claras?)?/i); if (mc) { let v = parseFloat(mc[1].replace(/\./g, '').replace(',', '.')); if (/^g$/i.test(mc[2] || '')) v = v / 33; x = { n: 'Ovos', l: 'Ovos', q: Math.round(v) + ' un' }; disp = canonDisp(x); } }
           const p = parseQ(x.q);
           if (!p) { loose.push({ n: cap(disp), q: x.q, from: nm, f }); return; }
           const dk = keyOf(disp), dn = DENS[norm(disp)];
@@ -1094,7 +1109,7 @@
   }
   const isTouch = () => !(window.matchMedia && matchMedia('(hover: hover) and (pointer: fine)').matches);
   let POP = null, popT = 0;
-  function popHide() { clearTimeout(popT); if (POP) { POP.remove(); POP = null; } }
+  function popHide() { clearTimeout(popT); if (POP) { POP.remove(); POP = null; } if (POPDIRTY) { POPDIRTY = false; setTimeout(rerender, 0); } }
   function popShow(el) {
     const a = (el.dataset.pj || '').split(',').map(Number); if (a.length < 3) return;
     const [i, j, n] = a, plan = curPlan(), pd = plan[i], m = pd && pd.meals[j], x = m && m.items[n]; if (!x) return;
@@ -1107,6 +1122,7 @@
         return '<button type="button" class="pjr" data-a="pjalt" data-k="' + esc(c.it.key) + '"' + pk + '><span class="pjn">' + ro.map(slotTag).join('') + ' ' + esc(c.it.label) + '</span>' +
           (c.mn ? '<small>Refeição com ela: P ' + nf0.format(c.mn.prot / G.n) + ' · C ' + nf0.format(c.mn.carb / G.n) + ' · G ' + nf0.format(c.mn.fat / G.n) + ' g por pessoa</small>' : '') + '</button>'; }).join('')
         : '<p class="hint">Nenhuma outra opção para este lugar.</p>') +
+      ((D.people || []).length > 1 && it ? '<div class="pjwho"><small>Para quem</small><div class="chips">' + D.people.map(p => '<button type="button" class="chip' + (!x.who || !x.who.length || x.who.indexOf(p.id) >= 0 ? ' on' : '') + '" data-a="pjwho" data-p="' + p.id + '"' + pk + '>' + esc(p.name.split(' ')[0]) + '</button>').join('') + '</div></div>' : '') +
       '<div class="pjb">' + (it && !it.simple ? '<button type="button" class="btn sm pri" data-a="pjedit"' + pk + '>' + ic('book', 'sm') + ' Abrir a receita</button>' : '') +
       '<button type="button" class="btn sm" data-a="ppick" data-i="' + i + '" data-j="' + j + '" data-n="' + n + '">Mais opções…</button></div>';
     document.body.appendChild(d); POP = d;
@@ -1139,7 +1155,28 @@
   ACT.pjalt = function (b) { const p = pjXY(b); if (!p.x) return; U.ov = { k: 'ppick', i: p.i, j: p.j, n: p.n, f: p.x.a || p.x.extra ? [] : [p.x.slot] }; ACT.ppset(b); toast('Trocado por ' + (byKey(b.dataset.k) || {}).label + '.'); };
   ACT.pjopen = function (b) { const p = pjXY(b), it = p.x && byKey(p.x.key); if (!it || it.simple) return; ACT.open({ dataset: { id: it.id, v: it.v || '' } }); };
   ACT.pjedit = function (b) { const p = pjXY(b), it = p.x && byKey(p.x.key); if (!it || it.simple) return; U.pjEdit = { i: p.i, j: p.j, n: p.n, rid: it.id, date: p.pd.date, k: p.m.k };
-    ACT.open({ dataset: { id: it.id, v: it.v || '' } }); };
+    openWith(it.id, it.v, snapX(p.x)); };
+  /* v4.6.1: cada item abre a receita com as próprias opções (duas vezes a mesma receita não se misturam) */
+  function openWith(rid, v, sn) {
+    const r = R(rid); if (!r) return; delete S[rid];
+    _open0({ dataset: { id: rid, v: v || '' } });
+    if (sn) { const st = stateOf(r); applyEntryOpts(st, sn.o); if (sn.a > 0) st.amount = sn.a; render(); }
+  }
+  window.OPEN_WITH = openWith;
+  const _open0 = ACT.open;
+  ACT.open = function (b) {
+    try { if (b && b.dataset && b.dataset.pj) { const p = pjXY(b), it = p.x && byKey(p.x.key); if (it && !it.simple) { openWith(it.id, it.v, snapX(p.x)); return; } } } catch (e) {}
+    return _open0.apply(this, arguments);
+  };
+  ACT.pjwho = function (b) {
+    const p = pjXY(b); if (!p.x) return; const ps = D.people || [], id = b.dataset.p;
+    let w = p.x.who && p.x.who.length ? p.x.who.slice() : ps.map(z => z.id); const k = w.indexOf(id);
+    if (k >= 0) { if (w.length > 1) w.splice(k, 1); else { toast('Pelo menos uma pessoa.'); return; } } else w.push(id);
+    if (w.length >= ps.length) delete p.x.who; else p.x.who = w;
+    if (p.x.gp) { delete p.x.gp; delete p.x.gpk; delete p.x.gsum; }
+    b.classList.toggle('on', k < 0); touch(p.i); save(); POPDIRTY = true;
+  };
+  let POPDIRTY = false;
   /* Salvar da receita aberta por "Editar e trocar": troca o item da Projeção pela receita como ficou */
   const _saveR = RH.saveRecipe;
   RH.saveRecipe = function (r, st, snap) {
@@ -1176,7 +1213,7 @@
     const es = _eod(pd); let q = 0;
     pd.meals.forEach(m => m.items.forEach(x => { const it = x.key && byKey(x.key); if (!it) return; const e = es[q++]; if (!e || !x.snap || x.sk !== x.key) return;
       const s = x.snap; if (s.a) { e.a = s.a; e.u = s.u; } if (s.xl && s.xl.length) e.x = s.xl; if (s.cu && s.cu.length) e.cu = s.cu;
-      if (s.v) { e.v = s.v; e.vl = s.vl; e.vt = s.vt; } if (s.m) e.m = s.m; if (s.ch && s.ch.length) e.ch = s.ch; if (s.env) e.env = { room: s.env.room, out: s.env.out }; }));
+      if (s.v) { e.v = s.v; e.vl = s.vl; e.vt = s.vt; } if (s.m) e.m = s.m; if (s.ch && s.ch.length) e.ch = s.ch; if (s.env) e.env = { room: s.env.room, out: s.env.out }; if (s.o) e.o = s.o; if (s.od) e.od = s.od; }));
     return es;
   };
   /* v4.5: gramas por pessoa (ajuste da refeição) vão para o calendário e aparecem no Registro de cada um */
@@ -1230,7 +1267,7 @@
     if (!e) return o;
     if (e.id === '_s') { const a = SIMPLE_N[e.s] || [100, 3, 15, 3], g = (SIMPLE_MAX[e.s] || 100) * famBase(); return { g, kcal: a[0] * g / 100, prot: a[1] * g / 100, carb: a[2] * g / 100, fat: a[3] * g / 100 }; }
     const r = R(e.id); if (!r) return o;
-    const ck = JSON.stringify([e.id, e.v || '', e.a || 0, e.ge || 0, e.x || 0, e.cu || 0, e.ch || 0]);
+    const ck = JSON.stringify([e.id, e.v || '', e.a || 0, e.ge || 0, e.x || 0, e.cu || 0, e.ch || 0, e.o || 0]);
     if (ENUT[ck]) return ENUT[ck];
     if (r.alim && e.ge > 0) { const n = nutOf(r.id + '/base'); const g = e.ge; ENUT[ck] = { g, kcal: n.kcal * g / 100, prot: n.prot * g / 100, carb: n.carb * g / 100, fat: n.fat * g / 100 }; return ENUT[ck]; }
     const keep = S[r.id]; delete S[r.id];
@@ -1238,6 +1275,7 @@
       const st = stateOf(r), v = e.v || (e.id === 'friedrice' ? 'fried' : null);
       if (v && r.variants && v !== st.v && r.variants.some(z => z.id === v)) { st.v = v; st.amount = E(r, st).amount.def; applyVariantOpts(r, st); }
       if (e.a) st.amount = e.a;
+      applyEntryOpts(st, e.o);
       const c = r.compute(st), mx = mixOf(r, st, c), n = mixNutri(mx.comps, mx.cookedG), g = mx.cookedG;
       Object.assign(o, { g, kcal: n.kcal * g / 100, prot: n.prot * g / 100, carb: n.carb * g / 100, fat: n.fat * g / 100 });
     } catch (err) { const m = r.m || {}; o.g = 0; }
@@ -1294,6 +1332,7 @@
     '.pjpop{position:fixed;z-index:60;background:var(--surface,#fff);border:1px solid var(--line);border-radius:14px;box-shadow:0 10px 30px rgba(0,0,0,.18);padding:10px;display:flex;flex-direction:column;gap:6px;max-height:70vh;overflow:auto}',
     '.pjh{display:flex;flex-direction:column;font-size:.85rem}.pjh span{color:var(--muted,#777);font-size:.75rem}',
     '.pjr{display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left;background:var(--soft,#eef5f3);border:1px solid var(--line);border-radius:10px;padding:7px 9px;font:inherit;font-size:.84rem;cursor:pointer;color:inherit}.pjr:hover{border-color:var(--accent)}.pjr small{color:var(--muted,#777);font-size:.72rem}.pjr .ptag{margin-right:2px;vertical-align:-3px}',
+    '.pwho{font-size:.66rem;color:var(--muted,#777);font-weight:400}.pjwho{margin:6px 0}.pjwho small{color:var(--muted,#777);font-size:.72rem}.pjwho .chips{margin-top:3px}',
     '.pjb{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}.pjb .btn{flex:1 1 auto;white-space:nowrap;padding-left:10px;padding-right:10px}',
     '.pjban{display:flex;gap:8px;align-items:flex-start;background:#fff4d6;color:#5a4300;border:1px solid #e9c46a;border-radius:12px;padding:10px 12px;margin:10px 16px;font-size:.88rem}',
     '.pjc{display:flex;flex-direction:column;padding:6px 0;border-bottom:1px solid var(--line)}.pjc small{color:var(--muted,#777)}',

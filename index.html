@@ -1101,8 +1101,20 @@ function snapOf(r, st) {
   try { const c = r.compute(st); ch = (c.rows || []).filter(x => x.orig != null && x.num != null && Math.abs(x.num - x.orig) > 0.05 && !x.off).map(x => (x.label || x.name).replace(/<[^>]*>/g, '') + ': ' + gfmt(x.num) + ' ' + (x.u || 'g') + ' (era ' + gfmt(x.orig) + ')');
     (c.rows || []).filter(x => x.off).forEach(x => ch.push('sem ' + (x.label || x.name).replace(/<[^>]*>/g, '').toLowerCase())); } catch (e) {}
   return { v: vr ? vr.id : null, vl: vr ? vr.label : null, vt: (r.family || r.title) + (vr ? ' · ' + vr.label : ''), m: ml,
-    env: E(r, st).climate ? { room: st.env.room, out: st.env.out, place: st.env.place } : null, a: st.amount, u: E(r, st).amount.unit, xl: Object.keys(st.xs || {}).filter(k => st.xs[k] && lab[k]).map(k => lab[k]), cu: (st.cu || []).filter(cuValid).map(x => String(x.name).trim()), ch };
+    env: E(r, st).climate ? { room: st.env.room, out: st.env.out, place: st.env.place } : null, a: st.amount, u: E(r, st).amount.unit, xl: Object.keys(st.xs || {}).filter(k => st.xs[k] && lab[k]).map(k => lab[k]), cu: (st.cu || []).filter(cuValid).map(x => String(x.name).trim()), ch, o: Object.assign({}, st.opts), od: optDiff(r, st) };
 }
+/* v4.6.1: opções escolhidas que fogem do padrão da variação (ex.: "Só claras"), para o nome do item salvo */
+function optDiff(r, st) {
+  try {
+    const keep = S[r.id]; delete S[r.id]; let s0;
+    try { s0 = stateOf(r); if (st.v && r.variants && s0.v !== st.v) { s0.v = st.v; applyVariantOpts(r, s0); } } finally { if (keep) S[r.id] = keep; else delete S[r.id]; }
+    return (r.options || []).filter(o => shownFor(o, st) && st.opts[o.id] != null && st.opts[o.id] !== s0.opts[o.id] && !/(^|__)(plano|metodo|pan|panela|forno|salt|sal|style|ponto|fat|place|clima)$/.test(o.id))
+      .map(o => ((o.choices || []).find(c => c.id === st.opts[o.id]) || {}).label).filter(Boolean).join(' · ') || '';
+  } catch (e) { return ''; }
+}
+/* aplica as opções salvas num item (e.o) ao estado de cálculo */
+function applyEntryOpts(st, o) { if (o && typeof o === 'object') Object.keys(o).forEach(k => { st.opts[k] = o[k]; }); return st; }
+const newIid = () => Math.random().toString(36).slice(2, 9);
 function rfootHTML() {
   return RH.saveRecipe ? '<div class="rfoot"><button type="button" class="rbtn pri" data-role="rsave">Salvar receita</button><button type="button" class="rbtn" data-role="ritems">Salvar itens adicionais</button></div>' : '';
 }
@@ -2146,7 +2158,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '4.6';
+const VERSION = '4.6.1';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -2461,9 +2473,9 @@ function per100(r) {
 const SNAPK = ['kcal', 'carb', 'prot', 'fat', 'fiber', 'sugar', 'addsugar', 'sat', 'na', 'ca', 'fe', 'k', 'mg', 'zn', 'fol'];
 /* nome mostrado no calendário: família (ou nome trocado) + variação salva */
 function entryName(e, r) {
-  if (!e.v || !r.variants) return r.family || r.title;
+  if (!e.v || !r.variants) return (r.family || r.title) + (e.od ? ' · ' + e.od : '');
   const v = r.variants.find(x => x.id === e.v);
-  return (r.family || r.title) + ' · ' + (v ? v.label : (e.vl || e.v));
+  return (r.family || r.title) + ' · ' + (v ? v.label : (e.vl || e.v)) + (e.od ? ' · ' + e.od : '');
 }
 function snap(r) { const n = per100(r), o = {}; SNAPK.forEach(k => { o[k] = Math.round((n[k] || 0) * 100) / 100; }); return o; }
 function prep() {
@@ -3062,7 +3074,8 @@ function ovHTML() {
     }
     case 'rsave': {
       if (o.step === 'dia') return sheet('Salvar receita: escolha o dia', '<div class="card flat">' + calGrid('rsdia', { sel: o.date }) + '</div><div class="btnrow"><button type="button" class="btn pri" data-a="rsdiaok">Continuar com ' + dlong(o.date) + '</button></div>');
-      return sheet('Qual refeição? · ' + dlong(o.date), '<div class="stack">' + MEALS.map(m => '<button type="button" class="rrow" data-a="rstipo" data-v="' + m + '"><span class="rt"><span class="mdot" style="background:' + MCOL[m] + '"></span> ' + m + '</span></button>').join('') + '</div>');
+      if (!o.who) o.who = (D.people || []).map(p => p.id);
+      return sheet('Qual refeição? · ' + dlong(o.date), ((D.people || []).length > 1 ? '<p class="hint" style="margin:0 0 4px">Para quem é esta receita?</p><div class="chips" style="margin-bottom:10px">' + D.people.map(p => '<button type="button" class="chip' + (o.who.indexOf(p.id) >= 0 ? ' on' : '') + '" data-a="rswho" data-v="' + p.id + '">' + esc(p.name) + '</button>').join('') + '</div>' : '') + '<div class="stack">' + MEALS.map(m => '<button type="button" class="rrow" data-a="rstipo" data-v="' + m + '"><span class="rt"><span class="mdot" style="background:' + MCOL[m] + '"></span> ' + m + '</span></button>').join('') + '</div>');
     }
     case 'ritem': return sheet('Salvar itens adicionais', ritemHTML(o));
     case 'lmenu':
@@ -3348,11 +3361,14 @@ const ACT = {
   cday(b) { U.sel = b.dataset.d; rerender(); },
   add() { setOv({ k: 'add', step: 'dia', date: U.sel || todayIso() }); },
   rsdia(b) { U.ov.date = b.dataset.d; renderOv(); },
+  rswho(b) { const w = U.ov.who, k = w.indexOf(b.dataset.v); if (k >= 0) { if (w.length > 1) w.splice(k, 1); } else w.push(b.dataset.v); renderOv(); },
   rsdiaok() { U.ov.step = 'tipo'; renderOv(); },
   rstipo(b) {
     const o = U.ov, s = o.snap || {}, e = { k: b.dataset.v, id: o.rid };
     if (s.a) { e.a = s.a; e.u = s.u; } if (s.xl && s.xl.length) e.x = s.xl; if (s.cu && s.cu.length) e.cu = s.cu;
     if (s.v) { e.v = s.v; e.vl = s.vl; e.vt = s.vt; } if (s.m) e.m = s.m; if (s.ch && s.ch.length) e.ch = s.ch; if (s.env) e.env = { room: s.env.room, out: s.env.out };
+    if (s.o) e.o = s.o; if (s.od) e.od = s.od; e.iid = newIid();
+    if (o.who && o.who.length && o.who.length < (D.people || []).length) e.who = o.who.slice();
     (D.cal[o.date] = D.cal[o.date] || []).push(e); save(); U.sel = o.date; U.ov = null; rerender();
     toast((s.vt || 'Receita') + ' salva em ' + dlong(o.date) + ' · ' + b.dataset.v + '.');
   },

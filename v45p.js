@@ -144,7 +144,7 @@
   function initGrams(pd, m) {
     const G = A().famGoal(), ps = people(), sum = ps.reduce((s, p) => s + Number(p.goal.kcal), 0) || 1, mi = A().miOf(m.k);
     const P2 = G ? A().portions(m.items.filter(y => y.key), mi, G, A().shareOf(m.k, pd.meals.map(y => y.k))) : [];
-    return m.items.map(x => { if (!x.key) return null; if (x.gp && x.gpk === x.key) return Object.assign({}, x.gp); const q = P2.find(z => z.x === x), tot = q ? q.g : 0, o = {}; ps.forEach(p => { o[p.id] = Math.round(tot * Number(p.goal.kcal) / sum); }); return o; });
+    return m.items.map(x => { if (!x.key) return null; if (x.gp && x.gpk === x.key) return Object.assign({}, x.gp); const q = P2.find(z => z.x === x), tot = q ? q.g : 0, o = {}, inW = p => !x.who || !x.who.length || x.who.indexOf(p.id) >= 0, sw = ps.filter(inW).reduce((s, p) => s + Number(p.goal.kcal), 0) || sum; ps.forEach(p => { o[p.id] = inW(p) ? Math.round(tot * Number(p.goal.kcal) / sw) : 0; }); return o; });
   }
   /* mínimos quadrados com gramas ≥ 0, pelo gradiente projetado */
   function solve(nut, g0s, locked, T) {
@@ -187,11 +187,11 @@
   INP.ajg = function (t) { const o = U.ov; readAdj(o); const ft = $('#ajfoot'); if (ft) { const pd = A().curPlan()[o.i], m = pd.meals[o.j]; ft.innerHTML = adjFoot(o, pd, m); } };
   ACT.pajauto = function () {
     const o = U.ov; readAdj(o); const pd = A().curPlan()[o.i], m = pd.meals[o.j];
-    const nut = m.items.map(x => (x.key ? A().nutOf(x.key) : null));
+    const nut = m.items.map(x => (x.key ? A().nutOf(x.key, x.snap && x.sk === x.key ? x.snap : null) : null));
     people().forEach(p => {
       const T = mealTargets(pd, m, p), g = m.items.map((x, n) => (o.gp[n] ? o.gp[n][p.id] || 0 : 0));
-      const lk = m.items.map((x, n) => !!(o.lk[n] || (o.lkc[n] && o.lkc[n][p.id])));
-      const start = g.map((v, n) => (lk[n] || !nut[n] ? v : Math.max(v, 30)));
+      const lk = m.items.map((x, n) => !!(o.lk[n] || (o.lkc[n] && o.lkc[n][p.id]) || (x.who && x.who.length && x.who.indexOf(p.id) < 0)));
+      const start = g.map((v, n) => (m.items[n].who && m.items[n].who.length && m.items[n].who.indexOf(p.id) < 0 ? 0 : lk[n] || !nut[n] ? v : Math.max(v, 30)));
       const res = solve(nut, start, lk, T);
       res.forEach((v, n) => { if (o.gp[n]) o.gp[n][p.id] = v; });
     });
@@ -204,7 +204,7 @@
   };
   ACT.pajreset = function () { const o = U.ov, pd = A().curPlan()[o.i], m = pd.meals[o.j]; m.items.forEach(x => { delete x.gp; delete x.gpk; delete x.g; delete x.lk; delete x.lkc; delete x.gsum; }); A().touch(o.i); save(); U.ov = null; rerender(); toast('Voltou à sugestão do app.'); };
   function adjFoot(o, pd, m) {
-    const ps = people(), nut = m.items.map(x => (x.key ? A().nutOf(x.key) : null));
+    const ps = people(), nut = m.items.map(x => (x.key ? A().nutOf(x.key, x.snap && x.sk === x.key ? x.snap : null) : null));
     const band = pc => (pc >= 90 && pc <= 110 ? 'g' : pc >= 75 && pc <= 125 ? 'y' : 'r');
     return ps.map(p => { const T = mealTargets(pd, m, p), t = { kcal: 0, prot: 0, carb: 0, fat: 0 }; m.items.forEach((x, n) => { if (!nut[n] || !o.gp[n]) return; Object.keys(t).forEach(k => { t[k] += (nut[n][k] || 0) * (o.gp[n][p.id] || 0) / 100; }); });
       const cell = k => { const pc = T[k] > 0 ? t[k] / T[k] * 100 : 0; return '<span class="nb' + band(pc) + '">' + (k === 'kcal' ? g0(t.kcal) + ' kcal · ' : '') + g0(pc) + '%</span>'; };

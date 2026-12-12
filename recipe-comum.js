@@ -55,7 +55,7 @@
   }
   if (typeof entryName === 'function') {
     const _en = entryName;
-    entryName = function (e, r) { return r && r.solo ? (r.family || r.title) : _en(e, r); };
+    entryName = function (e, r) { return r && r.solo ? (r.family || r.title) + (e && e.od ? ' · ' + e.od : '') : _en(e, r); };
   }
 
   /* ---------- 3. Migração dos dados (uma vez por aparelho) ---------- */
