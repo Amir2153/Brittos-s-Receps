@@ -453,8 +453,12 @@
   const _late = window.V41 && window.V41.late;
   window.V41 = { late() { try { _late && _late(); } catch (e) {} installSR(); } };
   function SR41() {
-    const a = AK() === 'a', bar = sfBar(a ? 'Buscar alimento' : 'Buscar receita ou alimento');
+    const a = AK() === 'a', bar = sfBar(a ? 'Buscar alimento' : 'Receita, alimento, nota… ou "mais proteicos do último mês"') + (!a && !NAV.cat && window.V45_BUSCA && !(U.sf.q || '').trim() ? '<p class="hint sfh">Entende também: <b>proteína&gt;10</b>, <b>kcal&lt;200</b>, <b>últimas 5 refeições</b>, <b>mais proteicos do último mês</b>, <b>frango comidos essa semana</b>.</p>' : '');
     if (!NAV.cat) {
+      if (!a && window.V45_BUSCA && (U.sf.q || '').trim()) { /* v4.5: a Busca saiu da barra; a busca inteligente mora aqui */
+        U.busca = U.sf.q; const tmp = document.createElement('div'); tmp.innerHTML = screenBusca(); const hh = tmp.querySelector('#hits');
+        return bar + (hh ? hh.innerHTML : '');
+      }
       if (sfOn()) {
         const hits = RECIPES.filter(r => (a ? isA(r) : true) && sfMatch(r)).sort((x, y) => (isA(x) - isA(y)) || x.title.localeCompare(y.title, 'pt-BR'));
         return bar + '<p class="hint">' + hits.length + (hits.length === 1 ? ' resultado' : ' resultados') + (a ? '' : ' (receitas primeiro, depois alimentos)') + '.</p>' +

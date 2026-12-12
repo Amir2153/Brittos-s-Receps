@@ -203,17 +203,17 @@
   ACT.sonocfg = function () { setOv({ k: 'sonocfg' }); };
   ACT.sonocfgok = function () {
     const p = selP(); if (!p) return; const g = id => ($('#' + id) || {}).value || '';
-    const bed = g('scbed') || '23:00', wake = g('scwake') || '07:00'; let hrs = num(g('schrs'));
+    const bed = g('scbed') || '23:00', wake = g('scwake') || '07:00'; let hrs = (num(g('schrs')) || 0) + (num(g('schmin')) || 0) / 60;
     if (!(hrs > 0)) hrs = Math.round(((toMin(wake) - toMin(bed) + 1440) % 1440) / 60 * 4) / 4;
     p.sono = { bed, wake, hrs, napAt: g('scnap'), napMin: Math.max(0, Math.round(num(g('scnapm')) || 0)) };
     save(); U.ov = null; rerender(); toast('Configuração do sono de ' + p.name + ' salva.');
   };
-  INP.sctime = function () { const b = toMin(($('#scbed') || {}).value), w = toMin(($('#scwake') || {}).value), h = $('#schrs'); if (b != null && w != null && h) h.value = String(Math.round(((w - b + 1440) % 1440) / 60 * 4) / 4).replace('.', ','); };
+  INP.sctime = function () { const b = toMin(($('#scbed') || {}).value), w = toMin(($('#scwake') || {}).value), h = $('#schrs'), hm2 = $('#schmin'); if (b != null && w != null && h) { const m = (w - b + 1440) % 1440; h.value = Math.floor(m / 60); if (hm2) hm2.value = m % 60; } };
   function cfgSheet() {
     const p = selP(), c = cfgOf(p);
     const f = (id, l, v, ty, extra) => '<label class="lab" for="' + id + '">' + l + '</label><input id="' + id + '" class="inp" type="' + ty + '" value="' + esc(String(v)) + '"' + (extra || '') + '>';
     return sheet('Configuração do sono · ' + p.name, f('scbed', 'Hora programada de dormir', c.bed, 'time', ' data-i="sctime"') + f('scwake', 'Hora programada de acordar', c.wake, 'time', ' data-i="sctime"') +
-      f('schrs', 'Horas de sono (calculado pelos horários; pode mudar)', String(c.hrs).replace('.', ','), 'text', ' inputmode="decimal"') + f('scnap', 'Hora da soneca (se houver)', c.napAt || '', 'time') + f('scnapm', 'Duração da soneca (min)', c.napMin || '', 'number', ' inputmode="numeric" min="0" max="180"') +
+      '<label class="lab" for="schrs">Tempo de sono (calculado pelos horários; pode mudar)</label><div class="hmin"><input id="schrs" class="inp" type="number" inputmode="numeric" min="0" max="16" step="1" value="' + Math.floor(c.hrs) + '"><span>h</span><input id="schmin" class="inp" type="number" inputmode="numeric" min="0" max="59" step="1" value="' + Math.round((c.hrs % 1) * 60) + '"><span>min</span></div>' + f('scnap', 'Hora da soneca (se houver)', c.napAt || '', 'time') + f('scnapm', 'Duração da soneca (min)', c.napMin || '', 'number', ' inputmode="numeric" min="0" max="180"') +
       '<div class="btnrow"><button type="button" class="btn pri" data-a="sonocfgok">Salvar</button></div><p class="hint">A meta de sono do dia é a soma das horas da noite com a soneca. Ela define as cores do Consolidado e as sugestões do coach.</p>', true);
   }
 

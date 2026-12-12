@@ -230,9 +230,13 @@
     meta: { cat: 'Café da manhã', tipo: 'Ovos', ativo: 3, pas: 12, main: ['Ovo'], eq: 'Panela' },
     title: 'Ovos cozidos', lede: 'Ovo que entra na água já fervendo e vai para o banho de gelo: tempo exato, gema no ponto e casca que solta.',
     amount: { label: 'Ovos', min: 1, max: 12, step: 1, def: 4, unit: 'ovos', ticks: ['1', '6', '12'], presets: [{ label: '2 ovos', amount: 2 }, { label: '6 ovos', amount: 6 }] },
-    options: [{ id: 'ponto', label: 'Ponto da gema', choices: [{ id: 'mole', label: 'Mole · 6 min' }, { id: 'cremosa', label: 'Cremosa · 8 min' }, { id: 'dura', label: 'Dura · 11 min' }], def: 'cremosa' }],
+    options: [{ id: 'ponto', label: 'Ponto da gema', choices: [{ id: 'mole', label: 'Mole · 6 min' }, { id: 'cremosa', label: 'Cremosa · 8 min' }, { id: 'dura', label: 'Dura · 11 min' }], def: 'cremosa' },
+      { id: 'tempero', label: 'Depois de pronto', choices: [{ id: 'salaz', label: 'Sal e azeite' }, { id: 'sal', label: 'Só sal' }, { id: 'sem', label: 'Sem nada' }], def: 'salaz' }],
     servings: c => Math.max(1, Math.round(c.q.ovo / 100)), naCheck: false, totalName: 'Peso dos ovos sem casca',
-    ing: [{ id: 'ovo', name: 'Ovos grandes (anda)', sub: 'sem casca, cerca de 50 g cada', q: 50, n: NUT.ovo, h: g => H.un(g, 50, 'ovo', 'ovos') }],
+    ing: [{ id: 'ovo', name: 'Ovos grandes (anda)', sub: 'sem casca, cerca de 50 g cada', q: 50, n: NUT.ovo, h: g => H.un(g, 50, 'ovo', 'ovos') },
+      /* v4.5: ovo cozido é receita (sal e azeite depois de pronto) */
+      { id: 'sal', name: 'Sal', q: 0.4, n: NUT.sal, moist: 0, key: true, when: o => o.tempero !== 'sem', sub: 'uma pitada por ovo, depois de pronto', h: g => H.ccha(g, 6) },
+      { id: 'azeite', name: 'Azeite de oliva', q: 2.5, n: NUT.azeite, oil: true, when: o => o.tempero === 'salaz', sub: '½ colher de chá por ovo, por cima', h: g => H.ml(g, OIL_DENS) }],
     tiles: c => [{ k: 'Tempo na água', v: ({ mole: 6, cremosa: 8, dura: 11 })[c.o.ponto] + ' min', s: 'a partir do momento em que o ovo entra' }, { k: 'Por ovo', v: nf0.format(c.kcalP / 2) + ' kcal', s: nf0.format(c.protP / 2) + ' g de proteína' }],
     steps: c => {
       const m = ({ mole: 6, cremosa: 8, dura: 11 })[c.o.ponto];
@@ -240,7 +244,7 @@
         { id: 'ferve', title: 'Ferver a água', body: '<ul><li>Água suficiente para cobrir os ovos com 2 dedos. Fervura forte.</li><li>Ovos direto da geladeira: o tempo já conta com isso.</li></ul>' },
         { id: 'coze', title: 'Cozinhar', body: '<ul><li>Baixe os ovos com uma escumadeira, um a um, e abaixe para fervura leve.</li><li><b>' + m + ' minutos</b>.</li></ul>', timers: [{ id: 'coze', label: 'Ovos', secs: m * 60 }] },
         { id: 'gelo', title: 'Banho de gelo', body: '<ul><li>Para água com gelo por <b>3 minutos</b>: para o cozimento e solta a casca.</li><li>Descasque começando pela parte larga.</li></ul>', timers: [{ id: 'gelo', label: 'Gelo', secs: 180 }] }
-      ];
+      ].concat(c.o.tempero === 'sem' ? [] : [{ id: 'temp', title: 'Temperar', body: '<ul><li>Corte ao meio e ponha ' + (c.o.tempero === 'salaz' ? 'o azeite (' + c.g('azeite') + ') e ' : '') + 'o sal (' + c.g('sal') + ') por cima, na hora de comer.</li></ul>' }]);
     },
     eatLabel: 'Ovo consumido (sem casca)', of: 'ovo cozido', defaultEat: 100, chips: c => [{ label: '1 ovo · 50 g', g: 50 }, { label: '2 ovos · 100 g', g: 100 }, { label: '3 ovos · 150 g', g: 150 }]
   });

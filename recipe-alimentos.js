@@ -65,6 +65,7 @@ window.ALIM = [
   { id: 'iogurtegrego', nome: 'Iogurte grego (coado)', en: 'greek yogurt', ms: 'yogurt Greek', cat: 'Laticínios', n: 'iogurtedrenado', def: 150, max: 1000, r: 'paap', p: 'P', ben: 'Mais proteína', obs: 'Coado por 3 a 4 horas', freq: 'diário', prep: [['Coar', 'Pano limpo ou filtro de café sobre a peneira, na geladeira, por 3 a 4 horas.'], ['Soro', 'Guarde o soro: vai na massa do pão, da pizza e do roti (opção “Soro do iogurte” nos cartões).']] },
   { id: 'leite', nome: 'Leite fresco', en: 'fresh milk', ms: 'susu segar', cat: 'Laticínios', n: 'leite', def: 250, max: 2000, u: [250, 'copo', 'copos'], r: 'pnnp', p: 'P', ben: 'Cálcio', obs: 'Integral para as crianças', freq: 'diário', prep: [['Medir', '1 ml de leite pesa cerca de 1,03 g: use a balança com o copo tarado.'], ['Guardar', 'Depois de aberto, até 3 dias na geladeira, na prateleira de dentro (a porta esquenta).']] },
   { id: 'leitepo', nome: 'Leite em pó desnatado', en: 'skim milk powder', ms: 'susu tepung tanpa lemak', cat: 'Laticínios', n: { kcal: 362, carb: 52, sugar: 52, prot: 36.2, fat: 0.8, sat: 0.5, chol: 20, na: 535, ca: 1257, fe: 0.3, mg: 110, p: 968, k: 1794, zn: 4.1, b2: 1.55 }, def: 30, max: 300, u: [8, 'colher de sopa', 'colheres de sopa'], r: 'pnnp', p: 'P', ben: 'Proteína extra no iogurte', obs: '', freq: 'semanal', prep: [['Dissolver', 'Misture o pó num pouco do líquido morno até virar pasta lisa e só depois junte o resto: não empelota.']] },
+  { id: 'leitepointegral', nome: 'Leite em pó integral', en: 'whole milk powder', ms: 'susu tepung penuh krim', cat: 'Laticínios', n: { kcal: 496, carb: 38.4, sugar: 38.4, prot: 26.3, fat: 26.7, sat: 16.7, mono: 7.9, poly: 0.7, chol: 97, na: 371, ca: 912, fe: 0.47, mg: 85, p: 776, k: 1330, zn: 3.3, b2: 1.21 }, def: 30, max: 300, u: [8, 'colher de sopa', 'colheres de sopa'], r: 'pnnp', p: 'PG', ben: 'Leite para levar e guardar', obs: 'Tem gordura: para o iogurte, o desnatado deixa mais proteína por caloria', freq: 'semanal', prep: [['Medir', '1 colher de sopa rasa ≈ 8 g. Para 200 ml de leite: 25 g de pó em 180 ml de água.'], ['Guardar', 'Pote bem fechado, longe do calor: umidade empedra o pó.']] },
   { id: 'ricota', nome: 'Ricota caseira', en: 'ricotta', ms: 'keju ricotta', cat: 'Laticínios', n: 'ricota', def: 50, max: 500, r: 'paap', p: 'PG', ben: 'Proteína', obs: 'Até 50 g por refeição (Julio)', freq: 'diário', prep: [['Guardar', 'Até 4 dias na geladeira, em pote fechado. O soro que juntar no fundo pode ir na massa do pão.']] },
   { id: 'cottage', nome: 'Queijo cottage', en: 'cottage cheese', ms: 'keju cottage', cat: 'Laticínios', n: { kcal: 98, carb: 3.4, sugar: 2.7, prot: 11.1, fat: 4.3, sat: 1.7, chol: 17, na: 364, ca: 83, fe: 0.07, mg: 8, p: 159, k: 104, zn: 0.4 }, def: 100, max: 500, r: 'paap', p: 'P', ben: 'Proteína magra', obs: 'Se achar', freq: 'semanal', prep: 'pronto' },
   { id: 'mussarela', nome: 'Queijo muçarela', en: 'mozzarella', ms: 'keju mozzarella', cat: 'Laticínios', n: 'mussarela', def: 30, max: 300, u: [20, 'fatia', 'fatias'], r: 'paap', p: 'PG', ben: 'Cálcio', obs: 'Porção pequena', freq: 'moderado', prep: 'pronto' },
@@ -233,7 +234,7 @@ window.ALIM = [
     const N = nutOf(f), y = f.y && f.y < 1 ? f.y : 0, cz = f.cz || 0;
     const opts = [];
     if (y) opts.push({ id: 'pesar', label: 'Como você pesou', choices: [{ id: 'tot', label: 'Peso total' + (f.yl ? ' (' + f.yl.toLowerCase() + ')' : '') }, { id: 'com', label: 'Peso comestível' }], def: 'tot' });
-    if (cz) opts.push({ id: 'estado', label: 'Pesou como', choices: [{ id: 'cru', label: 'Cru' }, { id: 'pronto', label: f.czl || 'Pronto' }], def: f.czd ? 'pronto' : 'cru' });
+    if (cz && false) opts.push({ id: 'estado', label: 'Pesou como', choices: [{ id: 'cru', label: 'Cru' }, { id: 'pronto', label: f.czl || 'Pronto' }], def: f.czd ? 'pronto' : 'cru' });
     const nfor = o => cz && o.estado === 'pronto' ? scale(N, 1 / cz) : N;
     const lab = o => f.nome + (cz && o.estado === 'pronto' ? ' (' + (f.czl || 'pronto').toLowerCase() + ')' : '');
     const step = f.step || (f.max <= 100 ? 1 : 5);
@@ -244,7 +245,7 @@ window.ALIM = [
       id: fid, per: 1,
       meta: { cat: f.cat, tipo: 'Alimento', ativo: Math.min(10, steps(f).length * 2), pas: 0, main: [f.nome], eq: '', plan: { r: f.r || 'aaaa', p: f.p || '' } },
       title: f.nome,
-      lede: [f.ben, f.obs].filter(Boolean).join('. ') + '. <span class="fine">Inglês: ' + f.en + ' · Malaio: ' + f.ms + '</span>',
+      lede: [f.ben, f.obs].filter(Boolean).join('. ') + '.' + (f.en ? ' <span class="fine">Inglês: ' + f.en + (f.ms ? ' · Malaio: ' + f.ms : '') + '</span>' : ''),
       amount: { label: 'Peso', min: step, max: f.max, step: step, def: f.def, unit: 'g', ticks: [step + ' g', nf0.format(f.max) + ' g'], presets },
       options: opts,
       servings: () => 1,
@@ -284,7 +285,7 @@ window.ALIM = [
       intro: 'Informe as gramas da parte comestível que você comeu.',
       defaultEat: Math.round(f.def * (y || 1)),
       chips: c => { const ed = Math.round(c.cooked); const out = [{ label: 'Tudo · ' + nf0.format(ed) + ' g', g: ed }]; if (ed >= 20) out.push({ label: 'Metade · ' + nf0.format(ed / 2) + ' g', g: Math.round(ed / 2) }); return out; },
-      notes: [f.ben ? 'Por que é bom: ' + f.ben.toLowerCase() + '.' : '', f.obs ? 'Observação: ' + f.obs + '.' : '', f.freq ? 'Frequência sugerida: ' + f.freq + '.' : '', 'Nomes: ' + f.en + ' (inglês) · ' + f.ms + ' (malaio).'].filter(Boolean),
+      notes: [f.ben ? 'Por que é bom: ' + f.ben.toLowerCase() + '.' : '', f.obs ? 'Observação: ' + f.obs + '.' : '', f.freq ? 'Frequência sugerida: ' + f.freq + '.' : '', (f.en && f.ms ? 'Nomes: ' + f.en + ' (inglês) · ' + f.ms + ' (malaio).' : '')].filter(Boolean),
       verse: VERSO[f.cat] || ''
     });
     const fam = familyOf({ id: fid, family: f.nome, meta: dish.meta, menuDesc: f.ben || '', lede: dish.lede, variantsTitle: 'Variação', variantsLede: '',
@@ -294,6 +295,12 @@ window.ALIM = [
     if (window.CATS_DEF) CATS_DEF[fid] = [f.cat];
     return fam;
   }
+  /* v4.5 (regra do Julio): alimento = só abrir, limpar e comer. O que é caseiro ou preparado virou receita; os registros antigos abrem o cartão da receita. */
+  const PREPARADOS = { iogurte: 'iogurte', iogurtegrego: 'iogurte', ricota: 'ricota', paneer: 'ricota', cha: 'chasemacucar', cafe: 'cafecoado' };
+  Object.keys(PREPARADOS).forEach(k => { ALIAS['al_' + k] = PREPARADOS[k]; });
+  for (let i = ALIM.length - 1; i >= 0; i--) if (PREPARADOS[ALIM[i].id]) ALIM.splice(i, 1);
+  window.ALIM_BUILD = build;
+  window.ALIM_VERSO = VERSO;
   window.ALIM_IDS = [];
   ALIM.forEach(f => { try { const r = build(f); RECIPES.push(r); ALIM_IDS.push(r.id); } catch (e) { console.warn('alimento ' + f.id, e); (window.__alimErr = window.__alimErr || []).push(f.id + ': ' + e.message); } });
   if (window.CATS_ORDER) ALIM_CATS.forEach(c => { if (CATS_ORDER.indexOf(c) < 0) CATS_ORDER.push(c); });

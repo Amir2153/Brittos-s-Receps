@@ -101,7 +101,7 @@
     return '<div class="dnut"><div class="leg col"><span><i style="background:' + CP + '"></i>Proteína: ' + nf0.format(p / s * 100) + '%</span><span><i style="background:' + CC + '"></i>Carboidrato: ' + nf0.format(c / s * 100) + '%</span><span><i style="background:' + CG + '"></i>Gordura: ' + nf0.format(g / s * 100) + '%</span></div>' +
       '<svg viewBox="0 0 80 80" role="img" aria-label="Divisão das calorias">' + seg(p, CP) + seg(c, CC) + seg(g, CG) + '</svg></div>';
   }
-  function dsumIn(tot, kt) { return '<div><small>P g</small><b>' + nf1.format(tot.prot) + '</b></div><div><small>C g</small><b>' + nf1.format(tot.carb) + '</b></div><div><small>G g</small><b>' + nf1.format(tot.fat) + '</b></div><div><small>Meta</small><b>' + (kt ? nf0.format(pct(tot.kcal, kt)) + '%' : '—') + '</b></div><div class="dk"><small>Calorias</small><b>' + nf0.format(tot.kcal) + '</b></div>'; }
+  function dsumIn(tot, kt) { return '<div><small>Proteína</small><b>' + nf1.format(tot.prot) + '</b></div><div><small>Carboidrato</small><b>' + nf1.format(tot.carb) + '</b></div><div><small>Gordura</small><b>' + nf1.format(tot.fat) + '</b></div><div><small>Meta</small><b>' + (kt ? nf0.format(pct(tot.kcal, kt)) + '%' : '—') + '</b></div><div class="dk"><small>Calorias</small><b>' + nf0.format(tot.kcal) + '</b></div>'; }
   function weekStrip(p, d) {
     const s = wkStart(d), t = todayIso();
     return '<div class="wstrip">' + [0, 1, 2, 3, 4, 5, 6].map(i => { const x = addDays(s, i), L = logOf(p.id, x), has = !!(L && L.items.some(it => it.g > 0));
@@ -126,7 +126,7 @@
       (U.regMes ? '<div class="card">' + calGrid('cday', { sel: d }) + '<p class="hint">Os pontos mostram as refeições salvas no calendário. Toque num dia para ir até ele.</p></div>' : '') +
       weekStrip(p, d) +
       '<div class="dsum">' + dsumIn(tot, kt) + '</div>';
-    h += '<div class="dmlab"><span>P g</span><span>C g</span><span>G g</span><span>% meta</span></div>';
+    h += '<div class="dmlab"><span>Proteína</span><span>Carboi&shy;drato</span><span>Gordura</span><span>% meta</span></div>';
     const known = ms.map(m => m.id);
     const extra = []; ((L && L.items) || []).forEach(it => { if (known.indexOf(it.k) < 0 && extra.indexOf(it.k) < 0) extra.push(it.k); });
     calOf(d).forEach(e => { if (e.id !== '_s' && known.indexOf(e.k) < 0 && extra.indexOf(e.k) < 0 && MEALS.indexOf(e.k) >= 0) extra.push(e.k); });
@@ -138,10 +138,12 @@
         (rows.length ? '<button type="button" class="dmm" data-a="dmtog"' + kb + ' aria-expanded="' + open + '"><span class="dim">' + macroCells(mt, p) + '</span>' + ic(open ? 'chevu' : 'down', 'sm') + '</button>' : '');
       if (rows.length && open) h += rows.map(x => {
         const ib = ' data-k="' + esc(m.id) + '" data-id="' + x.id + '"';
-        return '<div class="dit"><div class="dit1"><button type="button" class="rlink" data-a="open" data-id="' + x.r.id + '"' + (x.e && x.e.v ? ' data-v="' + esc(x.e.v) + '"' : '') + '>' + esc(x.e ? entryName(x.e, x.r) : x.r.title) + '</button><span class="dik">' + nf0.format(x.n.kcal) + '</span></div>' +
-          '<div class="dit2"><label class="dgin"><input type="number" inputmode="decimal" min="0" max="5000" step="5" placeholder="0" value="' + (x.g || '') + '" data-i="dg"' + ib + ' aria-label="Gramas de ' + esc(x.r.title) + ' que ' + esc(p.name) + ' comeu"><span>g</span></label>' + (x.planned && !x.g ? '<small class="dpl">planejado</small>' : '') +
+        /* v4.5: linha 1 = nome, trocar e excluir; linha 2 = macros e % da meta, kcal e gramas */
+        const gp = x.e && x.e.gp && x.e.gp[p.id] > 0 ? Math.round(x.e.gp[p.id]) : (x.e && x.e.sob && x.e.sob.pp > 0 ? Math.round(x.e.sob.pp) : 0);
+        return '<div class="dit dit45"><div class="dit1"><button type="button" class="rlink" data-a="open" data-id="' + x.r.id + '"' + (x.e && x.e.v ? ' data-v="' + esc(x.e.v) + '"' : '') + '>' + esc(x.e ? entryName(x.e, x.r) : x.r.title) + '</button>' +
           '<span class="xbtns"><button type="button" class="iconb sm" data-a="xswap"' + ib + ' aria-label="Trocar" title="Trocar">' + ic('swap', 'sm') + '</button><button type="button" class="iconb sm" data-a="xdel"' + ib + ' aria-label="Excluir" title="Excluir">' + ic('trash', 'sm') + '</button></span></div>' +
-          '<div class="dim sm">' + macroCells(x.n, p) + '</div></div>';
+          '<div class="dit2"><div class="dim sm">' + macroCells(x.n, p) + '</div><span class="dik">' + nf0.format(x.n.kcal) + '</span><label class="dgin"><input type="number" inputmode="decimal" min="0" max="5000" step="5" placeholder="' + (gp || 0) + '" value="' + (x.g || '') + '" data-i="dg"' + ib + ' aria-label="Gramas de ' + esc(x.r.title) + ' que ' + esc(p.name) + ' comeu"><span>g</span></label></div>' +
+          (x.planned && !x.g ? '<small class="dpl">planejado' + (gp ? ': ' + gp + ' g para ' + esc(p.name) + (x.e && x.e.sob ? ' (sobra do lote)' : '') : '') + '</small>' : '') + '</div>';
       }).join('');
       h += '</section>';
     });
@@ -243,13 +245,13 @@
     h += '<section class="dmeal"><div class="dmh">' + ic('run', 'sm') + '<b>Exercício</b><span class="dmk"><b>' + nf0.format(bu.exK) + '</b><small>' + hm(bu.exM) + '</small></span><button type="button" class="iconb dadd" data-a="exadd" aria-label="Adicionar exercício">' + ic('plus') + '</button></div>' +
       (bu.items.length ? bu.items.map((x, i) => '<div class="dit"><div class="dit1"><b>' + esc(x.n) + '</b><span class="dik">' + nf0.format(x.kcal) + '</span></div><div class="dit2"><small>' + hm(x.min) + (x.km ? ' · ' + nf1.format(x.km) + ' km (' + nf1.format(x.km / (x.min / 60)) + ' km/h)' : '') + '</small><span class="xbtns"><button type="button" class="iconb sm" data-a="exedit" data-v="' + i + '" aria-label="Editar">' + ic('edit', 'sm') + '</button><button type="button" class="iconb sm" data-a="exdel" data-v="' + i + '" aria-label="Excluir">' + ic('trash', 'sm') + '</button></span></div></div>').join('') : '<p class="empty">Nenhum exercício neste dia.</p>') + '</section>';
     h += '<section class="dmeal"><div class="dmh">' + ic('moon', 'sm') + '<b>Sono e descanso</b><span class="dmk"><b>' + nf0.format(bu.slK + bu.restK) + '</b><small>' + hm(bu.sl + bu.rest) + '</small></span></div>' +
-      '<div class="dit"><div class="dit1"><b>Dormindo</b><span class="dik">' + nf0.format(bu.slK) + '</span></div><div class="dit2"><label class="dgin"><input type="number" inputmode="decimal" min="0" max="24" step="0.25" value="' + (Math.round(bu.sl / 60 * 100) / 100) + '" data-i="exsleep" aria-label="Horas de sono"><span>h</span></label><small>de sono</small></div></div>' +
+      '<div class="dit"><div class="dit1"><b>Dormindo</b><span class="dik">' + nf0.format(bu.slK) + '</span></div><div class="dit2"><span class="hmin"><input class="ginp sm" type="number" inputmode="numeric" min="0" max="24" step="1" value="' + Math.floor(bu.sl / 60) + '" data-i="exsleep" data-u="h" aria-label="Horas de sono"><span>h</span><input class="ginp sm" type="number" inputmode="numeric" min="0" max="59" step="1" value="' + Math.round(bu.sl % 60) + '" data-i="exsleep" data-u="m" aria-label="Minutos de sono"><span>min</span></span><small>de sono</small></div></div>' +
       '<div class="dit"><div class="dit1"><b>Descansando e rotina leve</b><span class="dik">' + nf0.format(bu.restK) + '</span></div><div class="dit2"><small>' + hm(bu.rest) + ' (o resto do dia)</small></div></div></section>';
     h += '<div class="btnrow"><button type="button" class="btn pri" data-a="exsave">' + ic('check', 'sm') + ' Salvar o dia</button><button type="button" class="btn" data-a="exdef">Usar este sono como padrão</button><button type="button" class="btn" data-a="extpl">Modelos de exercício</button></div>';
     h += '<p class="hint">' + (bm ? 'Taxa metabólica basal de ' + esc(p.name) + ': <b>' + nf0.format(bm.v) + ' kcal/dia</b>, ' + bm.how + '. ' : '') + 'Exercício = MET da atividade × taxa basal por hora × horas (MET do Compêndio de Atividades Físicas; caminhada, corrida e bicicleta pela velocidade). Sono conta 0,95 e o resto do dia 1,35 da taxa basal (acordado, atividades leves da casa). As 24 horas somam o gasto do dia.</p>';
     return h;
   }
-  INP.exsleep = function (t) { const p = selP(); if (!p) return; const v = parseFloat(String(t.value).replace(',', '.')); if (!(v >= 0 && v <= 24)) return; exData(p, U.exd).sleep = Math.round(v * 60); save(); };
+  INP.exsleep = function (t) { const p = selP(); if (!p) return; const box = t.closest('.hmin'), hh = box ? box.querySelector('[data-u="h"]') : t, mm = box ? box.querySelector('[data-u="m"]') : null; const h = parseFloat(String(hh.value).replace(',', '.')) || 0, m = mm ? (parseFloat(String(mm.value).replace(',', '.')) || 0) : 0; const v = h * 60 + m; if (!(v >= 0 && v <= 1440)) return; exData(p, U.exd).sleep = Math.round(v); save(); };
   document.addEventListener('focusout', e => { if (e.target && e.target.dataset && e.target.dataset.i === 'exsleep') rerender(); });
   ACT.exsave = function () { const p = selP(); if (!p) return; exData(p, U.exd); save(); rerender(); toast('Dia salvo para ' + p.name + '.'); };
   ACT.exdef = function () { const p = selP(); if (!p) return; const r = exData(p, U.exd); p.sleepDef = r.sleep; save(); rerender(); toast('Padrão de sono de ' + p.name + ': ' + hm(r.sleep) + '.'); };
