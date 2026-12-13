@@ -914,6 +914,8 @@
   }
   const haveOf = a => stockOf(a).v;
 
+  /* v4.8.2: ordem da lista (corredor, A–Z, mais importante) com títulos; noHead = só ordena */
+  const SHG = (l, nf, ff, fn, noHead) => window.SHGRP ? SHGRP(l, nf, ff, fn, noHead) : l.map(fn).join('');
   function shopData(days, start) {
     const t = start || todayIso(), G = gather(t, days), all = gather(t, 60), P = prices();
     const items = Object.keys(G.agg).map(k => {
@@ -934,13 +936,13 @@
     const pv = U.shopMode === 'pantry';
     let h = '<div class="seg full shmode" style="margin-bottom:10px"><button type="button" data-a="shmode" data-v="pantry" aria-pressed="' + pv + '">' + ic('home', 'sm') + ' Despensa</button><button type="button" data-a="shmode" data-v="list" aria-pressed="' + !pv + '">' + ic('cart', 'sm') + ' Lista de compras</button></div>';
     if (pv) return h + pantryHTML();
-    h += '<div class="seg full" style="margin-bottom:10px">' + segb('rec', 'Por receita') + segb('item', 'Por item') + segb('loja', 'Por loja') + '</div>' +
+    h += '<div class="seg full" style="margin-bottom:10px">' + segb('rec', 'Por receita') + segb('item', 'Por item') + segb('loja', 'Por loja') + '</div>' + (window.SHCAT ? SHCAT.sortSeg() : '') +
       '<div class="chips">' + [3, 7, 14, 30].map(n => '<button type="button" class="chip' + (days === n ? ' on' : '') + '" data-a="shdays" data-v="' + n + '">' + n + ' dias</button>').join('') + '</div>' +
       '<p class="hint">Receitas da Projeção (e as salvas no Calendário) de ' + (WK ? dlong(WK.start) : 'hoje') + ' até ' + dlong(addDays(WK ? WK.start : todayIso(), days - 1)) + ', com a variação e as quantidades salvas. Visitas aumentam na proporção da família (' + famBase() + ').</p>';
     if (!S2.n) h += '<p class="empty">Nenhuma refeição salva nestes dias. Salve uma receita num dia, ou use Calendário › Projeção › Salvar dia.</p>';
     else if (view === 'item') {
       const CK = closedK();
-      h += '<div class="card"><div class="shh"><span>Item</span><span>Precisa · tenho</span></div>' + (S2.items.filter(a => !CK[a.k]).map(a => {
+      h += '<div class="card"><div class="shh"><span>Item</span><span>Precisa · tenho</span></div>' + (SHG(S2.items.filter(a => !CK[a.k]), a => a.n, a => a.from, a => {
         const done = D.shop.done['a|' + a.k], ok = a.falta <= 1e-6;
         let sug = '';
         if (ok) sug = '<span class="shok">' + ic('check', 'sm') + ' Tem em casa</span>';
@@ -953,7 +955,7 @@
         if (a.b2) sug += '<span>Esta e as próximas planejadas (' + esc(qfmt(a.faltaAll, a.u)) + ' até ' + dmy(S2.lastDay) + '): ' + a.b2.n + ' × ' + esc(qfmt(a.b2.o.v, a.b2.o.u)) + ' · ' + esc(a.b2.o.local) + ' · ' + money(a.b2.cost) + '</span>';
         return '<div class="shr' + (done ? ' done' : '') + '"><div class="shl">' + chk('a|' + a.k, '<b>' + esc(a.n) + '</b><small class="rs" style="display:block">' + esc(a.from.join(', ')) + '</small>') + '<div class="shs">' + sug + '</div></div>' +
           '<div class="shq"><b>' + esc(qfmt(a.v, a.u)) + '</b><button type="button" class="chip shave' + (a.have ? ' on' : '') + '" data-a="shave" data-k="' + esc(a.k) + '"' + (a.est ? ' title="Estimado pela Despensa: compras menos o que as receitas gastaram"' : '') + '>' + (a.have ? 'Tenho ' + esc(qfmt(a.have, a.u)) + (a.est ? ' ~' : '') : 'Tenho…') + '</button></div></div>';
-      }).join('') || '<p class="empty">—</p>') + '</div>';
+      }) || '<p class="empty">—</p>') + '</div>';
       if (S2.loose.length) h += '<div class="card"><h3>Outras medidas</h3>' + S2.loose.map(x => chk('l|' + x.from + '|' + x.n, esc(x.n) + ' <b>' + esc(x.q) + (x.f !== 1 ? ' × ' + nf1.format(x.f) : '') + '</b><small class="rs" style="display:block">' + esc(x.from) + '</small>')).join('') + '</div>';
     } else if (view === 'loja') {
       const g = {}, none = [];
@@ -962,19 +964,19 @@
       const lojas = Object.keys(g).sort((x, y) => x.localeCompare(y, 'pt-BR'));
       let tot = 0;
       h += lojas.map(l => { const s = g[l].reduce((t2, a) => t2 + a.b1.cost, 0); tot += s;
-        return '<div class="card"><div class="shh"><b>' + esc(l) + '</b><span class="shhr">' + allBtn(g[l].map(a => 'a|' + a.k)) + '<b>' + money(s) + '</b></span></div>' + g[l].map(a => chk('a|' + a.k, esc(a.n) + ' · ' + a.b1.n + ' × ' + esc(qfmt(a.b1.o.v, a.b1.o.u)) + ' <b>' + money(a.b1.cost) + '</b>')).join('') + '</div>'; }).join('');
+        return '<div class="card"><div class="shh"><b>' + esc(l) + '</b><span class="shhr">' + allBtn(g[l].map(a => 'a|' + a.k)) + '<b>' + money(s) + '</b></span></div>' + SHG(g[l], a => a.n, a => a.from, a => chk('a|' + a.k, esc(a.n) + ' · ' + a.b1.n + ' × ' + esc(qfmt(a.b1.o.v, a.b1.o.u)) + ' <b>' + money(a.b1.cost) + '</b>')) + '</div>'; }).join('');
       let sel = 0; lojas.forEach(l => g[l].forEach(a => { if (D.shop.done['a|' + a.k]) sel += a.b1.cost; }));
       const cur = PD().cfg.cur || 'RM', rt = rateTo(cur), F = fx();
       if (lojas.length) h += '<div class="card shtot"><div class="shh"><b>Total estimado</b><b>' + money(tot) + '</b></div><div class="shh"><span>Total selecionado</span><b>' + money(sel) + '</b></div><div class="shh"><span>Faltante (não marcado)</span><b>' + money(tot - sel) + '</b></div>' +
         (cur !== 'RM' ? '<p class="hint">' + (rt ? 'Convertido pela cotação de ' + (F && F.d ? dmy(F.d) : 'hoje') + ': 1 RM = ' + cur + ' ' + nf2.format(rt) + '.' : 'Sem cotação agora (sem internet?): valores em RM.') + '</p>' : '') +
         '<p class="hint">Marque os itens que vai comprar: o selecionado soma os marcados e o faltante, o resto. Cada item vai para a loja onde a embalagem que cobre o que falta sai mais barata.</p></div>';
-      if (none.length) h += '<div class="card"><div class="shrh"><h3>Sem preço</h3>' + allBtn(none.map(a => 'a|' + a.k)) + '</div>' + none.map(a => chk('a|' + a.k, esc(a.n) + ' <b>' + esc(qfmt(a.falta, a.u)) + '</b>')).join('') + '</div>';
+      if (none.length) h += '<div class="card"><div class="shrh"><h3>Sem preço</h3>' + allBtn(none.map(a => 'a|' + a.k)) + '</div>' + SHG(none, a => a.n, a => a.from, a => chk('a|' + a.k, esc(a.n) + ' <b>' + esc(qfmt(a.falta, a.u)) + '</b>')) + '</div>';
       if (!lojas.length && !none.length) h += '<p class="empty">Tudo que estas receitas pedem já está em casa.</p>';
     } else {
       const CK = closedK(), rk = (p, x) => (x.ak ? 'a|' + x.ak : 'r|' + p.d + '|' + p.r.id + '|' + x.n);
       h += S2.per.map(p => { const xs = p.rows.filter(x => !isWater(canonDisp(x)) && !(x.ak && CK[x.ak])); if (!xs.length) return '';
         return '<div class="card"><div class="shrh"><h3>' + esc(p.nm) + ' <small>' + dlong(p.d) + ' · ' + esc(p.e.k) + (p.f !== 1 ? ' · × ' + nf1.format(p.f) + ' (visitas)' : '') + '</small></h3>' + allBtn(xs.map(x => rk(p, x))) + '</div>' +
-        xs.map(x => { const q = parseQ(x.q); return chk(rk(p, x), esc(x.n) + ' <b>' + esc(q ? qfmt(q.v * p.f, q.u) : x.q) + '</b>'); }).join('') + '</div>'; }).join('');
+        SHG(xs, x => x.n, null, x => { const q = parseQ(x.q); return chk(rk(p, x), esc(x.n) + ' <b>' + esc(q ? qfmt(q.v * p.f, q.u) : x.q) + '</b>'); }, 1) + '</div>'; }).join('');
     }
     const sk = Object.keys(S2.simple);
     if (sk.length) h += '<div class="card"><h3>Itens simples</h3>' + sk.map(k => chk('s|' + k, esc(k) + ' <small>' + S2.simple[k] + (S2.simple[k] === 1 ? ' refeição' : ' refeições') + '</small>')).join('') + '</div>';
