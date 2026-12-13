@@ -739,7 +739,7 @@
       .catch(() => fetch('https://open.er-api.com/v6/latest/MYR').then(x => x.json()).then(j => done(j && j.rates ? { MYR: 1, BRL: j.rates.BRL, INR: j.rates.INR, USD: j.rates.USD } : null)).catch(() => {}));
   }
   function rateTo(c) { const f = fx(), k = CUR[c] || 'MYR'; if (k === 'MYR') return 1; return f && f.r && f.r[k] ? f.r[k] : null; }
-  const money = v => { const c = PD().cfg.cur || 'RM', r = rateTo(c); return r ? c + ' ' + nf2.format(v * r) : 'RM ' + nf2.format(v); };
+  const money = v => { const c = PD().cfg.cur || 'RM', r = rateTo(c); return r ? c + ' ' + nf2.format(v * r) : 'RM ' + nf2.format(v); }; window.PLAN_MONEY = money;
   const toRM = (v, c) => { const k = CUR[c] || c; if (!k || k === 'MYR') return v; const f = fx(); return f && f.r && f.r[k] ? v / f.r[k] : null; };
   /* nome canônico: "Sal do molho (namak)" e "Sal fino" viram "sal"; plural e acentos não importam.
      3.7.2: sinônimos (Azeite, Azeite de oliva, Azeite por cima = azeite), "em pó" separado do fresco, prefixo "A · " das partes da receita fora. */
@@ -786,6 +786,10 @@
     return pj.length ? pj.concat(cal.filter(e => !e.pj)) : cal;
   }
   window.SHOP_DAY = dayEnts;
+  /* v4.8: itens já fechados numa compra desta semana saem da lista */
+  function closedK() { const W = window.V45S && V45S.range(), c = D.shop && D.shop.closedK; return (W && c && c[W.ws]) || {}; }
+  const allBtn = ks => ks.length ? '<button type="button" class="chip shall' + (ks.every(k => D.shop.done[k]) ? ' on' : '') + '" data-a="shall" data-ks="' + esc(JSON.stringify(ks)) + '">' + ic('check', 'sm') + ' Marcar todos</button>' : '';
+  ACT.shall = function (b) { let ks = []; try { ks = JSON.parse(b.dataset.ks); } catch (e) {} const on = !ks.every(k => D.shop.done[k]); ks.forEach(k => { if (on) D.shop.done[k] = 1; else delete D.shop.done[k]; }); save(); rerender(); };
   function gather(from, days) {
     const base = famBase(), agg = {}, loose = [], simple = {}, per = [];
     for (let i = 0; i < days; i++) {
@@ -796,7 +800,7 @@
         const vis = visOf(e, d), f = (base + vis) / base * (e.who && !e.o ? whoFrac(e.who).f : 1), rows = rowsFor(e), nm = entryName(e, r);
         per.push({ d, e, r, nm, f, rows });
         rows.forEach(x => {
-          let disp = canonDisp(x); if (isWater(disp)) return;
+          let disp = canonDisp(x); if (isWater(disp)) return; const x0 = x;
           /* v4.6.1: claras viram ovos na compra (1 clara = 1 ovo; a gema fica para outra receita) */
           if (/^claras?\b/.test(disp)) { const mc = String(x.q).replace(/<[^>]*>/g, '').match(/([\d.,]+)\s*(g|claras?)?/i); if (mc) { let v = parseFloat(mc[1].replace(/\./g, '').replace(',', '.')); if (/^g$/i.test(mc[2] || '')) v = v / 33; x = { n: 'Ovos', l: 'Ovos', q: Math.round(v) + ' un' }; disp = canonDisp(x); } }
           const p = parseQ(x.q);
@@ -804,7 +808,7 @@
           const dk = keyOf(disp), dn = DENS[norm(disp)];
           if (p.u === 'g' && dn) { p.v /= dn; p.u = 'ml'; }
           if (dk === 'ovo' && p.u === 'g') { p.v /= 50; p.u = 'un'; }
-          const k = dk + '|' + p.u;
+          const k = dk + '|' + p.u; x0.ak = k;
           if (!agg[k]) agg[k] = { k, key: keyOf(disp), n: cap(disp), u: p.u, v: 0, from: [] };
           agg[k].v += p.v * f; const fl = r.family || r.title; if (agg[k].from.indexOf(fl) < 0) agg[k].from.push(fl);
         });
@@ -835,7 +839,7 @@
     const rows = csvRows(txt); if (!rows.length) return [];
     const hd = rows[0].map(h => norm(h).trim());
     const col = names => hd.findIndex(h => names.some(n => h === n || h.indexOf(n) === 0));
-    const ci = col(['item']), cl = col(['local', 'loja', 'mercado', 'restaurante']), cu = col(['unidade']), cp = col(['preco', 'valor']), cd = col(['data']), cm = col(['moeda']);
+    const ci = col(['item']), cl = col(['local', 'loja', 'mercado', 'restaurante']), cu = hd.findIndex(h => h.indexOf('unidade') === 0 && h.indexOf('loja') < 0), cf = col(['filial', 'unidade_loja', 'unidadeloja', 'loja_unidade']), cp = col(['preco', 'valor']), cd = col(['data']), cm = col(['moeda']);
     let ce = col(['embalagem', 'tamanho']), cq = col(['quantidade_comprada', 'qtd_comprada', 'compradas', 'pacotes']);
     if (ce < 0) ce = col(['qtd', 'quantidade']); else if (cq < 0) cq = col(['quantidade', 'qtd']);
     const hcur = /rm$/.test(hd[cp] || '') ? 'RM' : /brl|reais|r\$$/.test(hd[cp] || '') ? 'R$' : /inr|rupia|rs$/.test(hd[cp] || '') ? '₹' : /usd|dolar/.test(hd[cp] || '') ? 'US$' : '';
@@ -850,7 +854,8 @@
       if (!it || !p || !(raw > 0) || !(p.v > 0)) return null;
       let cur = cm >= 0 ? String(r[cm] || '').trim().toUpperCase() : hcur; cur = { MYR: 'RM', BRL: 'R$', INR: '₹', USD: 'US$', RS: '₹', 'R$': 'R$', RM: 'RM' }[cur] || cur || 'RM';
       const rm = toRM(raw, cur), q = cq >= 0 ? num(r[cq]) : 1;
-      return { item: it, key: keyOf(it), local: cl >= 0 ? String(r[cl] || '').trim() || '—' : '—', v: p.v, u: p.u, preco: rm == null ? raw : rm, cur, raw, q: q > 0 ? q : 1, data: cd >= 0 ? isoD(String(r[cd] || '').trim()) : '', src };
+      const loja = cl >= 0 ? String(r[cl] || '').trim() || '—' : '—', fil = cf >= 0 ? String(r[cf] || '').trim() : '';
+      return { item: it, key: keyOf(it), loja, filial: fil, local: fil && norm(loja).indexOf(norm(fil)) < 0 ? loja + ' ' + fil : loja, v: p.v, u: p.u, preco: rm == null ? raw : rm, cur, raw, q: q > 0 ? q : 1, data: cd >= 0 ? isoD(String(r[cd] || '').trim()) : '', src };
     }).filter(Boolean);
   }
   function isoD(t) { const m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); return t; }
@@ -934,13 +939,16 @@
       '<p class="hint">Receitas da Projeção (e as salvas no Calendário) de ' + (WK ? dlong(WK.start) : 'hoje') + ' até ' + dlong(addDays(WK ? WK.start : todayIso(), days - 1)) + ', com a variação e as quantidades salvas. Visitas aumentam na proporção da família (' + famBase() + ').</p>';
     if (!S2.n) h += '<p class="empty">Nenhuma refeição salva nestes dias. Salve uma receita num dia, ou use Calendário › Projeção › Salvar dia.</p>';
     else if (view === 'item') {
-      h += '<div class="card"><div class="shh"><span>Item</span><span>Precisa · tenho</span></div>' + (S2.items.map(a => {
+      const CK = closedK();
+      h += '<div class="card"><div class="shh"><span>Item</span><span>Precisa · tenho</span></div>' + (S2.items.filter(a => !CK[a.k]).map(a => {
         const done = D.shop.done['a|' + a.k], ok = a.falta <= 1e-6;
         let sug = '';
         if (ok) sug = '<span class="shok">' + ic('check', 'sm') + ' Tem em casa</span>';
         else {
           sug = '<span>Falta <b>' + esc(qfmt(a.falta, a.u)) + '</b></span>';
           if (a.b1) sug += '<span>Compre ' + a.b1.n + ' × ' + esc(qfmt(a.b1.o.v, a.b1.o.u)) + ' · ' + esc(a.b1.o.local) + ' · ' + money(a.b1.cost) + '</span>';
+          if (a.b1) { const alt = Array.from(new Set(a.of.map(o => o.local))).filter(l => l !== a.b1.o.local).map(l => ({ l, b: bestBuy(a.falta, a.of.filter(o => o.local === l), a) })).filter(z => z.b).sort((x, y) => x.b.cost - y.b.cost).slice(0, 2);
+            if (alt.length) sug += '<span class="shalt">Mais barato em ' + esc(a.b1.o.local) + '. ' + alt.map(z => esc(z.l) + ': ' + money(z.b.cost)).join(' · ') + '</span>'; }
         }
         if (a.b2) sug += '<span>Esta e as próximas planejadas (' + esc(qfmt(a.faltaAll, a.u)) + ' até ' + dmy(S2.lastDay) + '): ' + a.b2.n + ' × ' + esc(qfmt(a.b2.o.v, a.b2.o.u)) + ' · ' + esc(a.b2.o.local) + ' · ' + money(a.b2.cost) + '</span>';
         return '<div class="shr' + (done ? ' done' : '') + '"><div class="shl">' + chk('a|' + a.k, '<b>' + esc(a.n) + '</b><small class="rs" style="display:block">' + esc(a.from.join(', ')) + '</small>') + '<div class="shs">' + sug + '</div></div>' +
@@ -949,21 +957,24 @@
       if (S2.loose.length) h += '<div class="card"><h3>Outras medidas</h3>' + S2.loose.map(x => chk('l|' + x.from + '|' + x.n, esc(x.n) + ' <b>' + esc(x.q) + (x.f !== 1 ? ' × ' + nf1.format(x.f) : '') + '</b><small class="rs" style="display:block">' + esc(x.from) + '</small>')).join('') + '</div>';
     } else if (view === 'loja') {
       const g = {}, none = [];
-      S2.items.forEach(a => { if (a.falta <= 1e-6) return; if (a.b1) (g[a.b1.o.local] = g[a.b1.o.local] || []).push(a); else none.push(a); });
+      const CK = closedK();
+      S2.items.forEach(a => { if (a.falta <= 1e-6 || CK[a.k]) return; if (a.b1) (g[a.b1.o.local] = g[a.b1.o.local] || []).push(a); else none.push(a); });
       const lojas = Object.keys(g).sort((x, y) => x.localeCompare(y, 'pt-BR'));
       let tot = 0;
       h += lojas.map(l => { const s = g[l].reduce((t2, a) => t2 + a.b1.cost, 0); tot += s;
-        return '<div class="card"><div class="shh"><b>' + esc(l) + '</b><b>' + money(s) + '</b></div>' + g[l].map(a => chk('a|' + a.k, esc(a.n) + ' · ' + a.b1.n + ' × ' + esc(qfmt(a.b1.o.v, a.b1.o.u)) + ' <b>' + money(a.b1.cost) + '</b>')).join('') + '</div>'; }).join('');
+        return '<div class="card"><div class="shh"><b>' + esc(l) + '</b><span class="shhr">' + allBtn(g[l].map(a => 'a|' + a.k)) + '<b>' + money(s) + '</b></span></div>' + g[l].map(a => chk('a|' + a.k, esc(a.n) + ' · ' + a.b1.n + ' × ' + esc(qfmt(a.b1.o.v, a.b1.o.u)) + ' <b>' + money(a.b1.cost) + '</b>')).join('') + '</div>'; }).join('');
       let sel = 0; lojas.forEach(l => g[l].forEach(a => { if (D.shop.done['a|' + a.k]) sel += a.b1.cost; }));
       const cur = PD().cfg.cur || 'RM', rt = rateTo(cur), F = fx();
       if (lojas.length) h += '<div class="card shtot"><div class="shh"><b>Total estimado</b><b>' + money(tot) + '</b></div><div class="shh"><span>Total selecionado</span><b>' + money(sel) + '</b></div><div class="shh"><span>Faltante (não marcado)</span><b>' + money(tot - sel) + '</b></div>' +
         (cur !== 'RM' ? '<p class="hint">' + (rt ? 'Convertido pela cotação de ' + (F && F.d ? dmy(F.d) : 'hoje') + ': 1 RM = ' + cur + ' ' + nf2.format(rt) + '.' : 'Sem cotação agora (sem internet?): valores em RM.') + '</p>' : '') +
         '<p class="hint">Marque os itens que vai comprar: o selecionado soma os marcados e o faltante, o resto. Cada item vai para a loja onde a embalagem que cobre o que falta sai mais barata.</p></div>';
-      if (none.length) h += '<div class="card"><h3>Sem preço</h3>' + none.map(a => chk('a|' + a.k, esc(a.n) + ' <b>' + esc(qfmt(a.falta, a.u)) + '</b>')).join('') + '</div>';
+      if (none.length) h += '<div class="card"><div class="shrh"><h3>Sem preço</h3>' + allBtn(none.map(a => 'a|' + a.k)) + '</div>' + none.map(a => chk('a|' + a.k, esc(a.n) + ' <b>' + esc(qfmt(a.falta, a.u)) + '</b>')).join('') + '</div>';
       if (!lojas.length && !none.length) h += '<p class="empty">Tudo que estas receitas pedem já está em casa.</p>';
     } else {
-      h += S2.per.map(p => '<div class="card"><h3>' + esc(p.nm) + ' <small>' + dlong(p.d) + ' · ' + esc(p.e.k) + (p.f !== 1 ? ' · × ' + nf1.format(p.f) + ' (visitas)' : '') + '</small></h3>' +
-        p.rows.filter(x => !isWater(canonDisp(x))).map(x => { const q = parseQ(x.q); return chk('r|' + p.d + '|' + p.r.id + '|' + x.n, esc(x.n) + ' <b>' + esc(q ? qfmt(q.v * p.f, q.u) : x.q) + '</b>'); }).join('') + '</div>').join('');
+      const CK = closedK(), rk = (p, x) => (x.ak ? 'a|' + x.ak : 'r|' + p.d + '|' + p.r.id + '|' + x.n);
+      h += S2.per.map(p => { const xs = p.rows.filter(x => !isWater(canonDisp(x)) && !(x.ak && CK[x.ak])); if (!xs.length) return '';
+        return '<div class="card"><div class="shrh"><h3>' + esc(p.nm) + ' <small>' + dlong(p.d) + ' · ' + esc(p.e.k) + (p.f !== 1 ? ' · × ' + nf1.format(p.f) + ' (visitas)' : '') + '</small></h3>' + allBtn(xs.map(x => rk(p, x))) + '</div>' +
+        xs.map(x => { const q = parseQ(x.q); return chk(rk(p, x), esc(x.n) + ' <b>' + esc(q ? qfmt(q.v * p.f, q.u) : x.q) + '</b>'); }).join('') + '</div>'; }).join('');
     }
     const sk = Object.keys(S2.simple);
     if (sk.length) h += '<div class="card"><h3>Itens simples</h3>' + sk.map(k => chk('s|' + k, esc(k) + ' <small>' + S2.simple[k] + (S2.simple[k] === 1 ? ' refeição' : ' refeições') + '</small>')).join('') + '</div>';
@@ -972,7 +983,7 @@
       '<div class="btnrow"><button type="button" class="btn" data-a="shcopy">Copiar lista</button><button type="button" class="btn" data-a="shclear">Desmarcar tudo</button></div>';
     /* preços */
     const pr = S2.P, locs = Array.from(new Set(pr.map(x => x.local))), up = P.prices, rem = parsePrices(REMOTE || '', 'site').length;
-    h += '<div class="card"><h3>Preços</h3><p class="hint">Arquivo <b>precos.csv</b> na pasta do app no GitHub (colunas item, local, embalagem, unidade, preco_rm, data), ou envie um arquivo aqui. O enviado vale por cima do do GitHub (e vai para a família pelo Espelho).</p>' +
+    h += '<div class="card"><h3>Preços</h3><p class="hint">Arquivo <b>precos.csv</b> na pasta do app no GitHub (colunas item, local, filial, embalagem, unidade, preco_rm, data; filial é a unidade da loja, ex.: NSK Kepong), ou envie um arquivo aqui. O enviado vale por cima do do GitHub (e vai para a família pelo Espelho).</p>' +
       '<p>' + (pr.length ? pr.length + ' preços em ' + locs.length + (locs.length === 1 ? ' local' : ' locais') + ': ' + esc(locs.join(', ')) : 'Nenhum preço carregado.') + '</p>' +
       '<p class="hint">GitHub: ' + (REMOTE === null ? 'carregando…' : rem ? rem + ' linhas' : 'sem precos.csv') + ' · Enviado no app: ' + (up ? parsePrices(up.txt, 'app').length + ' linhas (' + esc(up.name || '') + ', ' + dmy(up.at) + ')' : 'nenhum') + '</p>' +
       '<div class="btnrow"><label class="btn">' + ic('up', 'sm') + ' Enviar precos.csv<input type="file" accept=".csv,text/csv,text/plain" data-i="shprices" hidden></label>' + (up ? '<button type="button" class="btn" data-a="shpdel">Usar só o do GitHub</button>' : '') + '</div>' +
