@@ -61,13 +61,21 @@
   const num = v => { const n = parseFloat(String(v == null ? '' : v).replace(/\s/g, '').replace(',', '.')); return n > 0 ? n : 0; };
   const valid = x => num(x.bq) > 0 && num(x.bp) > 0;
   const paid = x => valid(x) ? num(x.bq) * num(x.bp) : 0;
-  function sums(c, loc) { const its = loc ? c.it.filter(x => x.local === loc) : c.it; let tot = 0, cart = 0, falta = 0, n = 0;
-    its.forEach(x => { tot += x.cost || 0; if (x.ok && valid(x)) { cart += paid(x); n++; } else falta += x.cost || 0; }); return { tot, cart, falta, n, all: its.length }; }
+  function sums(c, loc) { const its = loc ? c.it.filter(x => x.local === loc) : c.it; let tot = 0, cart = 0, falta = 0, n = 0, xn = 0, xv = 0;
+    its.forEach(x => { if (x.extra) { xn++; if (x.ok && valid(x)) xv += paid(x); } else tot += x.cost || 0; if (x.ok && valid(x)) { cart += paid(x); n++; } else if (!x.extra) falta += x.cost || 0; }); return { tot, cart, falta, n, all: its.length, xn, xv }; }
+  /* v4.8.3: item de última hora na compra fechada (fica em vermelho e soma numa linha própria da barra) */
+  ACT.shcadd = function (b) {
+    const c = SH().closed.find(x => x.id === b.dataset.c); if (!c) return; const box = b.closest('.shcadd'), ni = box.querySelector('.shcan'), li = box.querySelector('.shcal');
+    const n = (ni && ni.value || '').trim(), loc = (b.dataset.l || (li && li.value) || '').trim() || 'Outro mercado';
+    if (!n) { toast('Escreva o nome do item.'); if (ni) ni.focus(); return; }
+    c.it.push({ k: 'x|' + newId(), n: n.charAt(0).toUpperCase() + n.slice(1), q: '', local: loc, cost: 0, extra: 1 }); save(); rerender(); toast(n + ' adicionado em ' + loc + '. Coloque a quantidade e o valor para ticar.');
+  };
+  ACT.shcxdel = function (b) { const c = SH().closed.find(x => x.id === b.dataset.c); if (!c) return; const i = +b.dataset.n; if (c.it[i] && c.it[i].extra) { c.it.splice(i, 1); save(); rerender(); } };
   function updLive(c, t) {
     const row = t.closest('.shci2'), x = c.it[+t.dataset.n], ok = valid(x);
     if (row) { const cb = row.querySelector('input[type=checkbox]'); if (cb) { cb.disabled = !ok; if (!ok && cb.checked) cb.checked = false; } const lt = row.querySelector('.shclt'); if (lt) lt.textContent = ok ? money(paid(x)) : ''; row.classList.toggle('done', !!x.ok); }
     const S = sums(c), set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
-    set('shcb1', money(S.tot)); set('shcb2', money(S.cart)); set('shcb3', money(S.falta)); set('shcb2n', S.n + ' de ' + S.all);
+    set('shcb1', money(S.tot)); set('shcb2', money(S.cart)); set('shcbx', money(S.xv)); set('shcbxn', S.xn + (S.xn === 1 ? ' item' : ' itens')); set('shcb3', money(S.falta)); set('shcb2n', S.n + ' de ' + S.all);
     const sb = document.querySelector('.shsubv[data-l="' + CSS.escape(x.local) + '"]'); if (sb) { const L = sums(c, x.local); sb.textContent = money(L.cart) + ' de ' + money(L.tot); }
   }
   function onNum(t, f) { const c = SH().closed.find(x => x.id === t.dataset.c); if (!c) return; const x = c.it[+t.dataset.n]; if (!x) return; x[f] = t.value; if (x.ok && !valid(x)) x.ok = false; save(); updLive(c, t); }
@@ -110,20 +118,24 @@
     const by = {}; c.it.forEach((x, n) => { (by[x.local] = by[x.local] || []).push(Object.assign({ n2: n }, x)); });
     const S = sums(c);
     h += '<div class="shcbar" id="shcbar"><div class="shh"><span>Total da lista</span><b id="shcb1">' + money(S.tot) + '</b></div>' +
+      (S.xn ? '<div class="shh shcbx"><span>Adicionados de última hora <small id="shcbxn">' + S.xn + (S.xn === 1 ? ' item' : ' itens') + '</small></span><b id="shcbx">' + money(S.xv) + '</b></div>' : '') +
       '<div class="shh shcb2"><span>No carrinho <small id="shcb2n">' + S.n + ' de ' + S.all + '</small></span><b id="shcb2">' + money(S.cart) + '</b></div>' +
       '<div class="shh"><span>Falta comprar</span><b id="shcb3">' + money(S.falta) + '</b></div></div>' + (window.SHCAT ? SHCAT.sortSeg() : '');
     const row = x => { const ok = valid(x), dis = !ok;
-      return '<div class="shci2' + (x.ok ? ' done' : '') + '"><label class="chk shci"><input type="checkbox" data-i="shcok" data-c="' + c.id + '" data-n="' + x.n2 + '"' + (x.ok ? ' checked' : '') + (dis ? ' disabled' : '') + '><span>' + esc(x.n) + ' <small>' + esc(x.q) + (x.cost ? ' · est. ' + money(x.cost) : '') + '</small></span></label>' +
+      return '<div class="shci2' + (x.ok ? ' done' : '') + (x.extra ? ' shxtra' : '') + '"><label class="chk shci"><input type="checkbox" data-i="shcok" data-c="' + c.id + '" data-n="' + x.n2 + '"' + (x.ok ? ' checked' : '') + (dis ? ' disabled' : '') + '><span>' + esc(x.n) + ' <small>' + esc(x.q) + (x.cost ? ' · est. ' + money(x.cost) : '') + (x.extra ? 'última hora' : '') + '</small></span></label>' + (x.extra ? '<button type="button" class="iconb sm" data-a="shcxdel" data-c="' + c.id + '" data-n="' + x.n2 + '" aria-label="Tirar ' + esc(x.n) + '">' + ic('x', 'sm') + '</button>' : '') +
         '<div class="shcin"><input class="inp" type="text" inputmode="decimal" data-i="shcq" data-c="' + c.id + '" data-n="' + x.n2 + '" value="' + esc(x.bq || '') + '" placeholder="Qtd" aria-label="Quantidade de ' + esc(x.n) + '"><span>×</span><input class="inp" type="text" inputmode="decimal" data-i="shcp" data-c="' + c.id + '" data-n="' + x.n2 + '" value="' + esc(x.bp || '') + '" placeholder="RM/un" aria-label="Valor da unidade de ' + esc(x.n) + '"><b class="shclt">' + (ok ? money(paid(x)) : '') + '</b></div></div>'; };
     let tot = 0;
     Object.keys(by).sort((a, b) => a.localeCompare(b, 'pt-BR')).forEach(loc => {
       const its = by[loc], L = sums(c, loc), sub = L.tot, Lj = c.lojas[loc] || {}, rec = Lj.rec; tot += sub;
       h += '<div class="card shcl"><div class="shh"><b>' + esc(loc) + '</b><button type="button" class="chip' + (its.every(x => x.ok) ? ' on' : '') + '" data-a="shcall" data-c="' + c.id + '" data-l="' + esc(loc) + '">' + ic('check', 'sm') + ' Marcar todos</button></div>' +
         (window.SHGRP ? SHGRP(its, x => x.n, null, row) : its.map(row).join('')) +
+        '<div class="addrow shcadd"><input class="inp shcan" type="text" placeholder="Adicionar item em ' + esc(loc) + '" aria-label="Item de última hora em ' + esc(loc) + '"><button type="button" class="btn sm" data-a="shcadd" data-c="' + c.id + '" data-l="' + esc(loc) + '">' + ic('plus', 'sm') + ' Adicionar</button></div>' +
         '<div class="shh shsub"><span>Subtotal ' + esc(loc) + ' <small>no carrinho de estimado</small></span><b class="shsubv" data-l="' + esc(loc) + '">' + money(L.cart) + ' de ' + money(sub) + '</b></div>' +
         '<div class="btnrow">' + (rec ? '<button type="button" class="btn sm" data-a="shrecv" data-c="' + c.id + '" data-l="' + esc(loc) + '"' + (rec.url ? '' : ' disabled') + '>' + ic('file', 'sm') + ' Recibo de ' + esc(loc) + ' (' + dmy(rec.at).slice(0, 5) + ')</button><button type="button" class="btn sm" data-a="shrecdel" data-c="' + c.id + '" data-l="' + esc(loc) + '">Trocar</button>'
           : '<label class="btn sm pri">' + ic('up', 'sm') + ' Enviar recibo de ' + esc(loc) + '<input type="file" accept="image/*,application/pdf" data-i="shrec" data-c="' + c.id + '" data-l="' + esc(loc) + '" hidden></label>') + '</div></div>';
     });
+    const locs = Object.keys(by);
+    h += '<div class="card"><h3>' + ic('plus', 'sm') + ' Adicionar item de última hora</h3><div class="addrow shcadd"><input class="inp shcan" type="text" placeholder="Item"><input class="inp shcal" type="text" list="shcdl" placeholder="Mercado" value="' + esc(locs[0] || '') + '"><datalist id="shcdl">' + locs.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist><button type="button" class="btn" data-a="shcadd" data-c="' + c.id + '">Adicionar</button></div><p class="hint">Entra em vermelho no mercado escolhido e soma na linha "Adicionados de última hora" lá em cima.</p></div>';
     const nOk = c.it.filter(x => x.ok).length;
     h += '<div class="card shtot"><div class="shh"><b>Total estimado</b><b>' + money(tot) + '</b></div><div class="shh"><span>Pago no carrinho</span><b>' + money(S.cart) + '</b></div><p class="hint">' + nOk + ' de ' + c.it.length + ' itens no carrinho. Para ticar um item, coloque a quantidade e o valor da unidade. A estimativa vem do arquivo de preços; o recibo de cada mercado fica guardado aqui.</p>' +
       '<div class="btnrow"><button type="button" class="btn ' + (c.pago ? '' : 'pri') + '" data-a="shcpay" data-c="' + c.id + '">' + ic('check', 'sm') + (c.pago ? ' Paga (reabrir)' : ' OK, compra paga') + '</button><button type="button" class="btn" data-a="shcdel" data-c="' + c.id + '">Desfazer esta compra</button></div></div>';
@@ -148,7 +160,7 @@
 
   const st = document.createElement('style');
   st.textContent = '.shclb{margin:0 0 10px}.shrh{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.shrh h3{margin:0}.shhr{display:flex;align-items:center;gap:8px}.chip.shall{font-size:.75rem}' +
-    '.shcl .shci{display:flex;align-items:center;gap:8px}.shcl .shci span{flex:1}.shcl .shci.done span{text-decoration:line-through;opacity:.6}.shcl .shci small{color:var(--muted)}.shci2{border-bottom:1px solid var(--line);padding:4px 0 6px}.shci2.done .shclt{color:var(--muted);text-decoration:line-through}.shci2.done .shci span{text-decoration:line-through;opacity:.6}.shcin{display:flex;align-items:center;gap:6px;padding-left:30px}.shcin .inp{width:5.2em;padding:6px 8px;min-height:0}.shcin .shclt{margin-left:auto;white-space:nowrap}.shcl .shci input:disabled{opacity:.35}' +
+    '.shcl .shci{display:flex;align-items:center;gap:8px}.shcl .shci span{flex:1}.shcl .shci.done span{text-decoration:line-through;opacity:.6}.shcl .shci small{color:var(--muted)}.shxtra .shci span,.shxtra .shci small{color:var(--bad,#c62828)}.shci2.shxtra .shci{flex:1}.shci2.shxtra{display:flex;flex-wrap:wrap;align-items:center}.shci2.shxtra .shcin{flex-basis:100%}.shcbar .shcbx{color:var(--bad,#c62828)}.shcadd{display:flex;gap:6px;margin:8px 0 2px}.shcadd .inp{flex:1;min-width:0}.shci2{border-bottom:1px solid var(--line);padding:4px 0 6px}.shci2.done .shclt{color:var(--muted);text-decoration:line-through}.shci2.done .shci span{text-decoration:line-through;opacity:.6}.shcin{display:flex;align-items:center;gap:6px;padding-left:30px}.shcin .inp{width:5.2em;padding:6px 8px;min-height:0}.shcin .shclt{margin-left:auto;white-space:nowrap}.shcl .shci input:disabled{opacity:.35}' +
     '.shcbar{position:sticky;top:var(--toph,56px);z-index:15;background:var(--surface,#fff);border:1px solid var(--line);border-radius:12px;padding:8px 12px;margin:0 0 10px;box-shadow:0 4px 10px rgba(0,0,0,.08)}.shcbar .shh{display:flex;justify-content:space-between;padding:2px 0}.shcbar .shcb2{font-size:1.05rem;color:var(--ok,#1b7f3b)}.shcbar small{color:var(--muted);font-weight:400}' +
     '.shsub{border-top:1px solid var(--line);margin-top:6px;padding-top:6px}';
   document.head.appendChild(st);
