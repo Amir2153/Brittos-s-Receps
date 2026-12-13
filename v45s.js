@@ -19,9 +19,9 @@
   const weekWs = () => addDays(wsOf(todayIso()), 7 * (U.shwk == null ? wk0() : U.shwk));
   /* intervalo da lista quando a aba Semana está ligada */
   function range() {
-    const P = PD(); if (P.cfg.shop !== 'w') return null;
-    const ws = weekWs(), t = todayIso(), start = ws < t && addDays(ws, 6) >= t ? t : ws;
-    return { start, days: Math.max(1, dayDiff(start, addDays(ws, 6)) + 1), ws };
+    /* v4.7.1: a lista é sempre por semana (domingo a sábado), a semana inteira */
+    const ws = weekWs();
+    return { start: ws, days: 7, ws };
   }
   /* o item aparece nesta semana, em qual compra */
   function occurs(it, ws) {
@@ -34,6 +34,12 @@
     const ds = REP45.dates(cDate(it.wk, c), r2, Math.max(60, dayDiff(it.wk, ws) + 14));
     return ds.some(d => d >= ws && d <= addDays(ws, 6)) ? [c.id] : null;
   }
+  const MESES = ['janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
+  function wkTitle(ws) {
+    const a = fromIso(ws), b = fromIso(addDays(ws, 6));
+    return a.getMonth() === b.getMonth() ? a.getDate() + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()] + ' de ' + b.getFullYear()
+      : a.getDate() + ' de ' + MESES[a.getMonth()] + (a.getFullYear() !== b.getFullYear() ? ' de ' + a.getFullYear() : '') + ' a ' + b.getDate() + ' de ' + MESES[b.getMonth()] + ' de ' + b.getFullYear();
+  }
   function itemsOf(ws) { const out = {}; SH().it45.forEach(it => { const o = occurs(it, ws); if (o) o.forEach(cid => (out[cid] = out[cid] || []).push(it)); }); return out; }
 
   /* ---------- tela ---------- */
@@ -43,16 +49,17 @@
     if (U.shopMode === 'pantry') return h;
     const P = PD(), W = range(), sh = SH();
     /* chips: Semana + 3/7/14/30 + Comprar parte */
-    if (W) h = h.replace(/class="chip on" data-a="shdays" data-v="(\d+)"/g, 'class="chip" data-a="shdays" data-v="$1"');
-    const wk = '<button type="button" class="chip' + (W ? ' on' : '') + '" data-a="shdays" data-v="w">Semana</button>';
-    h = h.replace(/<div class="chips">(\s*<button type="button" class="chip[^"]*" data-a="shdays")/, '<div class="chips shch">' + wk + '$1');
+    h = h.replace(/<button type="button" class="chip[^"]*" data-a="shdays" data-v="\d+">[^<]*<\/button>/g, '');
+    h = h.replace(/<div class="chips">(\s*<\/div>)/, '<div class="chips shch">$1');
     h = h.replace(/(<div class="chips shch">[\s\S]*?)<\/div>/, '$1<button type="button" class="chip shpart' + (sh.partMode ? ' on' : '') + '" data-a="shpart" aria-pressed="' + !!sh.partMode + '">' + ic('cart', 'sm') + ' Comprar parte</button></div>');
     let top = '';
     if (W) {
       const ws = W.ws;
-      top = '<div class="card shwk"><div class="hwkn"><button type="button" class="iconb sm" data-a="shwk" data-v="-1" aria-label="Semana anterior">' + ic('left', 'sm') + '</button><b>' + (ws === wsOf(todayIso()) ? 'Esta semana · ' : ws === addDays(wsOf(todayIso()), 7) ? 'Próxima semana · ' : '') + dmy(ws) + ' a ' + dmy(addDays(ws, 6)) + '</b><button type="button" class="iconb sm" data-a="shwk" data-v="1" aria-label="Próxima semana">' + ic('right', 'sm') + '</button></div>' +
+      top = '<div class="card shwk"><div class="hwkn"><button type="button" class="iconb sm" data-a="shwk" data-v="-1" aria-label="Semana anterior">' + ic('left', 'sm') + '</button><b class="shwt">' + wkTitle(ws) + '<small>' + (ws === wsOf(todayIso()) ? 'Esta semana' : ws === addDays(wsOf(todayIso()), 7) ? 'Próxima semana' : ws === addDays(wsOf(todayIso()), -7) ? 'Semana passada' : 'Semana') + ' · pela Projeção e pelo Calendário</small></b><button type="button" class="iconb sm" data-a="shwk" data-v="1" aria-label="Próxima semana">' + ic('right', 'sm') + '</button></div>' +
         '<div class="shcs">' + compras().map(c => '<span class="shc"><b>' + esc(c.n) + '</b> ' + DSEM[c.wd].toLowerCase() + ' ' + dmy(cDate(ws, c)).slice(0, 5) + ', ' + c.per + '</span>').join('') + '<button type="button" class="chip" data-a="shcfg">' + ic('gear', 'sm') + ' Compras</button></div></div>';
     }
+    if (W) { const miss = []; for (let i = 0; i < 7; i++) { const d = addDays(W.ws, i); if (!(window.PROJ_DAY && PROJ_DAY(d)) && !calOf(d).length) miss.push(d); }
+      if (miss.length) top += '<p class="hint shmiss">' + (miss.length === 7 ? 'Esta semana ainda não tem Projeção nem receitas salvas.' : miss.length + (miss.length === 1 ? ' dia' : ' dias') + ' sem Projeção nem receitas salvas (' + miss.map(d => DSEM[fromIso(d).getDay()]).join(', ') + ').') + ' <button type="button" class="linkb" data-a="shproj" data-d="' + W.ws + '">Planejar na Projeção</button></p>'; }
     h = h.replace(/(<div class="chips shch">[\s\S]*?<\/div>)/, top + '$1');
     /* "Outros itens" vira itens por compra (com semana e repetição) */
     const ws = W ? W.ws : wsOf(todayIso()), by = itemsOf(ws);
@@ -72,6 +79,7 @@
   }
   const qfmt = (v, u) => (window.PLAN_API && PLAN_API.qfmt ? PLAN_API.qfmt(v, u) : nf0.format(v) + ' ' + u);
 
+  ACT.shproj = function (b) { if (window.PROJ_GO) PROJ_GO(b.dataset.d); nav({ tab: 'calendario', cal: 'projecao', page: null, rid: null }, true); };
   ACT.shwk = function (b) { U.shwk = (U.shwk == null ? wk0() : U.shwk) + (+b.dataset.v); rerender(); };
   const _sd = ACT.shdays; ACT.shdays = function (b) { if (b.dataset.v === 'w') { PD().cfg.shop = 'w'; U.shwk = null; save(); rerender(); return; } return _sd.apply(this, arguments); };
   ACT.shpart = function () { const sh = SH(); sh.partMode = !sh.partMode; save(); rerender(); toast(sh.partMode ? 'Comprar parte ligado: ticar um item pergunta quanto você comprou.' : 'Comprar parte desligado: ticar marca o item inteiro.'); };

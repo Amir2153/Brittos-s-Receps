@@ -777,11 +777,20 @@
   const isWater = s => /^agua\b/.test(norm(s)) || /^gelo\b/.test(norm(s));
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 
+  /* v4.7.1: o que vale para a compra num dia: a Projeção do dia (se foi mexida depois de salva, ou nunca salva)
+     mais o que foi salvo à mão no calendário; dia salvo e não mexido = o calendário. */
+  function dayEnts(d) {
+    const pd = window.PROJ_DAY ? PROJ_DAY(d) : null, cal = calOf(d);
+    if (!pd || pd.saved || d < todayIso() && cal.length) return cal;
+    const pj = entriesOfDay(pd);
+    return pj.length ? pj.concat(cal.filter(e => !e.pj)) : cal;
+  }
+  window.SHOP_DAY = dayEnts;
   function gather(from, days) {
     const base = famBase(), agg = {}, loose = [], simple = {}, per = [];
     for (let i = 0; i < days; i++) {
       const d = addDays(from, i);
-      calOf(d).forEach(e => {
+      dayEnts(d).forEach(e => {
         if (e.id === '_s') { const k = e.nm || e.s; simple[k] = (simple[k] || 0) + 1; return; }
         const r = R(e.id); if (!r) return;
         const vis = visOf(e, d), f = (base + vis) / base * (e.who && !e.o ? whoFrac(e.who).f : 1), rows = rowsFor(e), nm = entryName(e, r);
@@ -922,7 +931,7 @@
     if (pv) return h + pantryHTML();
     h += '<div class="seg full" style="margin-bottom:10px">' + segb('rec', 'Por receita') + segb('item', 'Por item') + segb('loja', 'Por loja') + '</div>' +
       '<div class="chips">' + [3, 7, 14, 30].map(n => '<button type="button" class="chip' + (days === n ? ' on' : '') + '" data-a="shdays" data-v="' + n + '">' + n + ' dias</button>').join('') + '</div>' +
-      '<p class="hint">Receitas salvas no Calendário de ' + (WK ? dlong(WK.start) : 'hoje') + ' até ' + dlong(addDays(WK ? WK.start : todayIso(), days - 1)) + ', com a variação e as quantidades salvas. Visitas aumentam na proporção da família (' + famBase() + ').</p>';
+      '<p class="hint">Receitas da Projeção (e as salvas no Calendário) de ' + (WK ? dlong(WK.start) : 'hoje') + ' até ' + dlong(addDays(WK ? WK.start : todayIso(), days - 1)) + ', com a variação e as quantidades salvas. Visitas aumentam na proporção da família (' + famBase() + ').</p>';
     if (!S2.n) h += '<p class="empty">Nenhuma refeição salva nestes dias. Salve uma receita num dia, ou use Calendário › Projeção › Salvar dia.</p>';
     else if (view === 'item') {
       h += '<div class="card"><div class="shh"><span>Item</span><span>Precisa · tenho</span></div>' + (S2.items.map(a => {

@@ -59,6 +59,7 @@
     'body.pwide .pgrid{grid-template-columns:repeat(var(--n),minmax(0,1fr))!important;overflow-x:visible!important;scroll-snap-type:none}',
     '.pdhbar{position:fixed;z-index:30;overflow:hidden;display:none;background:var(--bg,#fff);border-bottom:1px solid var(--line);box-shadow:0 4px 10px rgba(0,0,0,.12)}.pdhbar.on{display:block}',
     '.pdht{display:grid;padding:6px 0}.pdhc{padding:0 10px;font-size:.82rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.pdhc span{color:var(--muted);font-size:.75rem}',
+    '.shwt{text-align:center;flex:1}.shwt small{display:block;font-weight:400;font-size:.75rem;color:var(--muted)}.shmiss{margin:-4px 0 8px}',
     '.rsrep{margin:4px 0 6px;border:1px solid var(--line);border-radius:10px;padding:6px 10px}.rsrep summary{cursor:pointer;font-size:.9rem}'
   ].join('\n');
   document.head.appendChild(st);
