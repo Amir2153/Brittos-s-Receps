@@ -860,7 +860,7 @@
   }
   function isoD(t) { const m = t.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/); if (m) return (m[3].length === 2 ? '20' + m[3] : m[3]) + '-' + String(m[2]).padStart(2, '0') + '-' + String(m[1]).padStart(2, '0'); return t; }
   function prices() {
-    const up = PD().prices, list = parsePrices(REMOTE || '', 'site').concat(up ? parsePrices(up.txt, 'app') : []);
+    const up = PD().prices, list = parsePrices(REMOTE || '', 'site').concat(up ? parsePrices(up.txt, 'app') : []).concat(...(PD().pricesR || []).map(f => parsePrices(f.txt, 'app')));
     const best = {};
     list.forEach(x => { const k = x.key + '|' + norm(x.local) + '|' + x.v + x.u; const o = best[k]; if (!o || (x.src === 'app' && o.src === 'site') || (x.src === o.src && x.data >= o.data)) best[k] = x; });
     return Object.keys(best).map(k => best[k]);
@@ -1305,7 +1305,7 @@
     finally { if (keep) S[r.id] = keep; else delete S[r.id]; }
     ENUT[ck] = o; return o;
   }
-  window.PLAN_API = { touch, fillMeal, genMeal, ctxFor, miOf, needSlots, coverOf, ents: pd => entriesOfDay(pd), saveDayAt: (i, d) => saveDay(i, d), NK, ML, pantryList, qfmt, stockOf, findA, basis, portions, shareOf, dayMeals, mLabel, items, byKey, metaOf, rolesOf, nutOf, entryNut, shopData, famGoal, hardest, timeline, curPlan, keyOfEntry, weekStart, loggedDay, mealNut, entryKeysByMeal, SHARE, PD, famBase, lastBefore, histMap, slotTag, SLOTN, alimIt };
+  window.PLAN_API = { parsePrices, keyOf, clearUse: () => { USE = {}; }, touch, fillMeal, genMeal, ctxFor, miOf, needSlots, coverOf, ents: pd => entriesOfDay(pd), saveDayAt: (i, d) => saveDay(i, d), NK, ML, pantryList, qfmt, stockOf, findA, basis, portions, shareOf, dayMeals, mLabel, items, byKey, metaOf, rolesOf, nutOf, entryNut, shopData, famGoal, hardest, timeline, curPlan, keyOfEntry, weekStart, loggedDay, mealNut, entryKeysByMeal, SHARE, PD, famBase, lastBefore, histMap, slotTag, SLOTN, alimIt };
 
   /* ---- estilos ---- */
   const css = document.createElement('style');

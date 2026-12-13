@@ -70,6 +70,72 @@
     if (!n) { toast('Escreva o nome do item.'); if (ni) ni.focus(); return; }
     c.it.push({ k: 'x|' + newId(), n: n.charAt(0).toUpperCase() + n.slice(1), q: '', local: loc, cost: 0, extra: 1 }); save(); rerender(); toast(n + ' adicionado em ' + loc + '. Coloque a quantidade e o valor para ticar.');
   };
+  /* v4.8.4: precos.csv dos recibos. Todo item da compra que aparece no arquivo fica comprado, com o valor do arquivo,
+     mesmo que tenha sido comprado em outro mercado (x.rl). As linhas viram preços (P.pricesR, somam aos do precos.csv) e
+     o que não estava na lista entra na Despensa. */
+  const bkey = x => { const i = x.k.lastIndexOf('|'); return x.extra || i < 0 ? PLAN_API.keyOf(x.n) : x.k.slice(0, i); };
+  const kW = k => String(k || '').split(' ').filter(w => w && !/^(de|da|do|das|dos|e|com|em|a|o)$/.test(w));
+  const kHit = (a, b) => { const A = kW(a), B = kW(b); if (!A.length || !B.length) return false; const [S, L] = A.length <= B.length ? [A, B] : [B, A]; return S.every(w => L.indexOf(w) >= 0); };
+  function applyReceipt(c, rows) {
+    const lo = addDays(c.d, -3), hi = addDays(c.d, 10), use = rows.filter(r => !r.data || !/^\d{4}-/.test(r.data) || (r.data >= lo && r.data <= hi)), used = new Set(); let n = 0;
+    c.it.forEach(x => { if (x.ok && valid(x)) return; const k = bkey(x); if (!k) return;
+      const hit = use.filter(r => kHit(k, r.key)); if (!hit.length) return;
+      const q = hit.reduce((t, r) => t + (r.q || 1), 0), v = hit.reduce((t, r) => t + r.preco * (r.q || 1), 0);
+      x.bq = String(Math.round(q * 100) / 100); x.bp = String(Math.round(v / q * 100) / 100); x.ok = true; x.rl = Array.from(new Set(hit.map(r => r.local))).join(', '); hit.forEach(r => used.add(r)); n++; });
+    return { n, rest: use.filter(r => !used.has(r)) };
+  }
+  INP.shcrec = function (t, e) {
+    if (e && e.type !== 'change') return;
+    const f = t.files && t.files[0], c = SH().closed.find(x => x.id === t.dataset.c); if (!f || !c) return;
+    f.text().then(txt => {
+      const rows = PLAN_API.parsePrices(txt, 'app'); if (!rows.length) { toast('Não achei preços. Confira o cabeçalho: item, local, filial, embalagem, unidade, preco_rm, data.'); return; }
+      const P = PLAN_API.PD(); P.pricesR = (P.pricesR || []).filter(x => x.name !== f.name || x.cid !== c.id); P.pricesR.push({ txt, name: f.name, at: todayIso(), cid: c.id });
+      const R2 = applyReceipt(c, rows); P.buys = P.buys || []; let nb = 0;
+      R2.rest.forEach(r => { if (!r.data || !/^\d{4}-/.test(r.data)) return; P.buys.push({ key: r.key, n: r.item, v: r.v, u: r.u, q: r.q, d: r.data, local: r.local, raw: r.raw, cur: r.cur, at: Date.now(), rc: c.id }); nb++; });
+      PLAN_API.clearUse(); save(); rerender();
+      toast(R2.n + (R2.n === 1 ? ' item da lista ficou comprado' : ' itens da lista ficaram comprados') + ' pelo recibo; ' + rows.length + ' preços guardados' + (nb ? '; ' + nb + ' fora da lista na Despensa' : '') + '.');
+    });
+  };
+  /* não comprados: excluir, mandar para a próxima compra ou para outra compra */
+  ACT.shcnb = function (b) { const c = SH().closed.find(x => x.id === b.dataset.c); if (!c) return; if (!c.it.some(x => !x.ok)) { toast('Todos os itens desta compra estão comprados.'); return; } setOv({ k: 'shcnb', c: c.id }); };
+  /* próxima compra principal a partir de amanhã */
+  function nextBuy() { const cs = window.V45S && V45S.compras ? V45S.compras() : [{ id: 'm', wd: 5 }], m = cs[0], t = addDays(todayIso(), 1); let ws = addDays(t, -fromIso(t).getDay()), d = addDays(ws, m.wd); if (d < t) { ws = addDays(ws, 7); d = addDays(ws, m.wd); } return { ws, d, c: m.id }; }
+  function nbSheet(o) {
+    const sh = SH(), c = sh.closed.find(x => x.id === o.c); if (!c) return sheet('Não comprados', '<p>Compra não encontrada.</p>');
+    const others = sh.closed.filter(x => x.id !== c.id), nx = nextBuy();
+    return sheet('Itens não comprados', '<p class="hint">Desmarque o que você já comprou ou quer deixar nesta compra.</p>' +
+      '<div class="btnrow"><button type="button" class="chip" data-a="shnball">Marcar/desmarcar todos</button></div>' +
+      c.it.map((x, i) => x.ok ? '' : '<label class="chk"><input type="checkbox" class="shnbk" data-n="' + i + '" checked><span>' + esc(x.n) + ' <small>' + esc(x.q || '') + ' · ' + esc(x.local) + '</small></span></label>').join('') +
+      '<h4>O que fazer com os marcados</h4><div class="stack">' +
+      '<button type="button" class="btn pri" data-a="shnbgo" data-v="next">' + ic('right', 'sm') + ' Mandar para a próxima compra (' + esc(dlong(nx.d)) + ')</button>' +
+      '<div class="addrow"><select id="shnbto" class="inp">' + others.map(x => '<option value="' + x.id + '">Compra de ' + esc(dmy(x.d)) + '</option>').join('') + '<option value="date">Outra data…</option></select><input id="shnbd" class="inp" type="date" value="' + addDays(nx.d, 7) + '"></div>' +
+      '<button type="button" class="btn" data-a="shnbgo" data-v="to">Mandar para a compra escolhida</button>' +
+      '<button type="button" class="btn danger" data-a="shnbgo" data-v="del">' + ic('trash', 'sm') + ' Excluir de vez</button>' +
+      '<button type="button" class="btn" data-a="ovx">Cancelar</button></div>');
+  }
+  ACT.shnball = function () { const l = Array.from(document.querySelectorAll('.shnbk')), on = !l.every(x => x.checked); l.forEach(x => { x.checked = on; }); };
+  ACT.shnbgo = function (b) {
+    const sh = SH(), c = sh.closed.find(x => x.id === U.ov.c); if (!c) return;
+    const idx = Array.from(document.querySelectorAll('.shnbk')).filter(x => x.checked).map(x => +x.dataset.n).sort((a, z) => z - a); if (!idx.length) { toast('Marque pelo menos um item.'); return; }
+    const v = b.dataset.v, P = PLAN_API.PD(), moved = idx.map(i => c.it[i]), sel = document.getElementById('shnbto');
+    let msg = '';
+    if (v === 'next' || (v === 'to' && sel && sel.value === 'date')) {
+      let ws, cid = 'm', d;
+      if (v === 'next') { const nx = nextBuy(); ws = nx.ws; cid = nx.c; d = nx.d; }
+      else { d = (document.getElementById('shnbd') || {}).value; if (!/^\d{4}-\d{2}-\d{2}$/.test(d || '')) { toast('Escolha a data.'); return; } ws = addDays(d, -fromIso(d).getDay()); const cs = V45S.compras(), wd = fromIso(d).getDay(), m = cs.find(x => x.wd === wd); cid = m ? m.id : cs[0].id; }
+      sh.it45 = sh.it45 || []; moved.forEach(x => sh.it45.push({ id: 'si' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), n: x.n, q: x.q || '', wk: ws, c: cid, rep: { t: 'none' }, at: Date.now(), from: c.id }));
+      msg = 'na lista da semana de ' + dmy(ws) + ' (compra de ' + dmy(d) + ')';
+    } else if (v === 'to') {
+      const c2 = sh.closed.find(x => x.id === (sel || {}).value); if (!c2) { toast('Escolha a compra.'); return; }
+      moved.forEach(x => { c2.it.push(Object.assign({}, x, { ok: false })); if (!c2.lojas[x.local]) c2.lojas[x.local] = { rec: null, pago: false }; });
+      (P.buys || []).forEach(bb => { if (bb.cid === c.id && moved.some(x => x.k.indexOf(bb.key + '|') === 0)) { bb.cid = c2.id; bb.d = c2.d; } });
+      msg = 'na compra de ' + dmy(c2.d);
+    } else msg = 'excluídos';
+    /* o que não foi comprado sai da Despensa desta compra */
+    if (v !== 'to') P.buys = (P.buys || []).filter(bb => !(bb.cid === c.id && moved.some(x => !x.extra && x.k.indexOf(bb.key + '|') === 0)));
+    idx.forEach(i => c.it.splice(i, 1));
+    save(); U.ov = null; rerender(); toast(idx.length + (idx.length === 1 ? ' item ' : ' itens ') + msg + '.');
+  };
   ACT.shcxdel = function (b) { const c = SH().closed.find(x => x.id === b.dataset.c); if (!c) return; const i = +b.dataset.n; if (c.it[i] && c.it[i].extra) { c.it.splice(i, 1); save(); rerender(); } };
   function updLive(c, t) {
     const row = t.closest('.shci2'), x = c.it[+t.dataset.n], ok = valid(x);
@@ -122,7 +188,7 @@
       '<div class="shh shcb2"><span>No carrinho <small id="shcb2n">' + S.n + ' de ' + S.all + '</small></span><b id="shcb2">' + money(S.cart) + '</b></div>' +
       '<div class="shh"><span>Falta comprar</span><b id="shcb3">' + money(S.falta) + '</b></div></div>' + (window.SHCAT ? SHCAT.sortSeg() : '');
     const row = x => { const ok = valid(x), dis = !ok;
-      return '<div class="shci2' + (x.ok ? ' done' : '') + (x.extra ? ' shxtra' : '') + '"><label class="chk shci"><input type="checkbox" data-i="shcok" data-c="' + c.id + '" data-n="' + x.n2 + '"' + (x.ok ? ' checked' : '') + (dis ? ' disabled' : '') + '><span>' + esc(x.n) + ' <small>' + esc(x.q) + (x.cost ? ' · est. ' + money(x.cost) : '') + (x.extra ? 'última hora' : '') + '</small></span></label>' + (x.extra ? '<button type="button" class="iconb sm" data-a="shcxdel" data-c="' + c.id + '" data-n="' + x.n2 + '" aria-label="Tirar ' + esc(x.n) + '">' + ic('x', 'sm') + '</button>' : '') +
+      return '<div class="shci2' + (x.ok ? ' done' : '') + (x.extra ? ' shxtra' : '') + '"><label class="chk shci"><input type="checkbox" data-i="shcok" data-c="' + c.id + '" data-n="' + x.n2 + '"' + (x.ok ? ' checked' : '') + (dis ? ' disabled' : '') + '><span>' + esc(x.n) + ' <small>' + esc(x.q) + (x.cost ? ' · est. ' + money(x.cost) : '') + (x.extra ? 'última hora' : '') + (x.rl && x.rl !== x.local ? ' · comprado em ' + esc(x.rl) : x.rl ? ' · pelo recibo' : '') + '</small></span></label>' + (x.extra ? '<button type="button" class="iconb sm" data-a="shcxdel" data-c="' + c.id + '" data-n="' + x.n2 + '" aria-label="Tirar ' + esc(x.n) + '">' + ic('x', 'sm') + '</button>' : '') +
         '<div class="shcin"><input class="inp" type="text" inputmode="decimal" data-i="shcq" data-c="' + c.id + '" data-n="' + x.n2 + '" value="' + esc(x.bq || '') + '" placeholder="Qtd" aria-label="Quantidade de ' + esc(x.n) + '"><span>×</span><input class="inp" type="text" inputmode="decimal" data-i="shcp" data-c="' + c.id + '" data-n="' + x.n2 + '" value="' + esc(x.bp || '') + '" placeholder="RM/un" aria-label="Valor da unidade de ' + esc(x.n) + '"><b class="shclt">' + (ok ? money(paid(x)) : '') + '</b></div></div>'; };
     let tot = 0;
     Object.keys(by).sort((a, b) => a.localeCompare(b, 'pt-BR')).forEach(loc => {
@@ -138,12 +204,14 @@
     h += '<div class="card"><h3>' + ic('plus', 'sm') + ' Adicionar item de última hora</h3><div class="addrow shcadd"><input class="inp shcan" type="text" placeholder="Item"><input class="inp shcal" type="text" list="shcdl" placeholder="Mercado" value="' + esc(locs[0] || '') + '"><datalist id="shcdl">' + locs.map(l => '<option value="' + esc(l) + '">').join('') + '</datalist><button type="button" class="btn" data-a="shcadd" data-c="' + c.id + '">Adicionar</button></div><p class="hint">Entra em vermelho no mercado escolhido e soma na linha "Adicionados de última hora" lá em cima.</p></div>';
     const nOk = c.it.filter(x => x.ok).length;
     h += '<div class="card shtot"><div class="shh"><b>Total estimado</b><b>' + money(tot) + '</b></div><div class="shh"><span>Pago no carrinho</span><b>' + money(S.cart) + '</b></div><p class="hint">' + nOk + ' de ' + c.it.length + ' itens no carrinho. Para ticar um item, coloque a quantidade e o valor da unidade. A estimativa vem do arquivo de preços; o recibo de cada mercado fica guardado aqui.</p>' +
+      '<div class="btnrow"><label class="btn">' + ic('up', 'sm') + ' Enviar precos.csv dos recibos<input type="file" accept=".csv,text/csv,text/plain" data-i="shcrec" data-c="' + c.id + '" hidden></label><button type="button" class="btn" data-a="shcnb" data-c="' + c.id + '">Selecionar não comprados</button></div>' +
+      '<p class="hint">O precos.csv dos recibos marca como comprado todo item da lista que aparece nele (mesmo se comprou em outro mercado) e guarda os preços. "Selecionar não comprados" deixa excluir, mandar para a próxima compra ou para outra compra.</p>' +
       '<div class="btnrow"><button type="button" class="btn ' + (c.pago ? '' : 'pri') + '" data-a="shcpay" data-c="' + c.id + '">' + ic('check', 'sm') + (c.pago ? ' Paga (reabrir)' : ' OK, compra paga') + '</button><button type="button" class="btn" data-a="shcdel" data-c="' + c.id + '">Desfazer esta compra</button></div></div>';
     return h;
   }
 
   const _ov = ovHTML;
-  ovHTML = function () { const o = U.ov; if (o && o.k === 'shclose') return closeSheet(o); return _ov(); };
+  ovHTML = function () { const o = U.ov; if (o && o.k === 'shclose') return closeSheet(o); if (o && o.k === 'shcnb') return nbSheet(o); return _ov(); };
   const _pc = pageCompras;
   pageCompras = function () {
     if (U.shopMode === 'closed') return closedHTML();
