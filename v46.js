@@ -100,6 +100,7 @@
     const txt = [r.id, r.title, r.family, r.meta && r.meta.tipo, r.meta && r.meta.cat].concat((r.meta && r.meta.main) || []).join(' ');
     return FRZ.find(z => z.re.test(txt)) || { f: 'Pronto e frio, congela em porções por 2 a 3 meses, se não tiver folhas cruas, creme de leite ou batata. Descongele na geladeira de véspera.', a: 'Deixe legumes cortados, temperos medidos e o refogado prontos até 2 dias antes; no dia, só junte e cozinhe.' };
   }
+  window.FRZ46 = frzOf;
   function frzHTML(r) {
     const z = frzOf(r), own = (r.options || []).some(o => o.id === 'plano' || /__plano$/.test(o.id));
     return '<div class="card frz46"><h3>' + ic('snowflake', 'sm') + ' Congelar e adiantar</h3>' + (own ? '<p class="hint">Esta receita tem a opção “Quando” lá em cima: ela muda os passos para congelar ou fazer na véspera.</p>' : '') +

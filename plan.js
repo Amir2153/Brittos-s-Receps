@@ -7,7 +7,7 @@
   const SLOTN = { P: 'Proteína', C: 'Carboidrato', G: 'Gordura', '*': 'Lanche' };
   const SLOTS = ['P', 'C', 'G']; /*v40: só P, C e G (L vira P+C, V vira C) */
   const REFL = { p: 'Preferível', a: 'Aceita', n: 'Não entra' };
-  const PERL = { sem: 'Por semana', mes: 'Por mês', xm: 'A cada X meses' };
+  const PERL = { sem: 'Por semana', mes: 'Por mês', xm: 'A cada X meses', dias: 'Personalizar' };
   const PM = () => window.PLAN_META || {};
   /* 3.8 alimentos */ const alimIt = it => !!(it && (it.simple || (R(it.id) || {}).alim));
   const SIMPLE = () => window.PLAN_SIMPLE || [];
@@ -95,7 +95,7 @@
   const dayDiff = (a, b) => Math.round((fromIso(b) - fromIso(a)) / 864e5);
   function lastBefore(h, k, d) { let best = ''; (h[k] || []).forEach(x => { if (x < d && x > best) best = x; }); return best; }
   function intervalOf(f) {
-    if (!f || !(f.n > 0)) return 0;
+    if (!f || !(f.n > 0) || f.per === 'dias') return 0;
     return f.per === 'sem' ? 7 / f.n : f.per === 'mes' ? 30 / f.n : 30 * f.n;
   }
   function weight(it, m, mi, d, ctx) {
@@ -104,7 +104,9 @@
     if (!w) return 0;
     if (it.simple || alimIt(it)) w *= 0.45; /*a38w*/
     const last = lastBefore(ctx.h, it.key, d), iv = intervalOf(m.freq);
-    if (iv) {
+    if (m.freq && m.freq.per === 'dias' && Array.isArray(m.freq.days) && m.freq.days.length) { /* 4.9: dias da semana escolhidos */
+      w *= m.freq.days.indexOf(fromIso(d).getDay()) >= 0 ? 6 : 0.01;
+    } else if (iv) {
       if (!last) w *= 2;
       else { const ratio = dayDiff(last, d) / iv; w *= ratio < 0.5 ? 0.04 : ratio < 1 ? 0.3 : Math.min(4, ratio); }
     } else if (last && !it.simple) { const ds = dayDiff(last, d); w *= ds <= 1 ? 0.2 : ds <= 3 ? 0.6 : 1; }
@@ -1069,7 +1071,8 @@
     const roleChip = (c, l) => '<button type="button" class="chip' + ((c === 'X' ? X : ro.indexOf(c) >= 0 && !(X && 'PCG'.indexOf(c) >= 0)) ? ' on' : '') + '" data-a="pmrole" data-id="' + r.id + '" data-v="' + c + '">' + l + '</button>';
     const hist = histMap('9999'), lu = lastBefore(hist, it.key, addDays(todayIso(), 1));
     const fams = RECIPES.filter(x => x.id !== r.id);
-    const fl = f ? (f.per === 'xm' ? '1 vez a cada ' + f.n + (f.n === 1 ? ' mês' : ' meses') : f.n + (f.n === 1 ? ' vez ' : ' vezes ') + (f.per === 'sem' ? 'por semana' : 'por mês')) : 'Livre (só evita repetir em dias seguidos)';
+    const DSL = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
+    const fl = f && f.per === 'dias' ? ((f.days || []).length ? 'Repete toda semana: ' + f.days.slice().sort().map(i => DSL[i]).join(', ').replace(/, ([^,]*)$/, ' e $1') + '. A Projeção põe nestes dias e evita os outros' : 'Toque nos dias da semana em que ela se repete') : f ? (f.per === 'xm' ? '1 vez a cada ' + f.n + (f.n === 1 ? ' mês' : ' meses') : f.n + (f.n === 1 ? ' vez ' : ' vezes ') + (f.per === 'sem' ? 'por semana' : 'por mês')) : 'Livre (só evita repetir em dias seguidos)';
     return '<div class="card-head"><h2>Planejamento</h2><p>Para a Projeção do Calendário sugerir esta receita na refeição certa e com os acompanhamentos certos. Vale para <b>' + esc(it.label) + '</b>' + (r.variants && r.variants.length > 1 ? ' (cada variação tem o seu)' : '') + '.</p></div>' +
       '' +
       '<h3 class="ph3">Em que refeição ela entra?</h3>' + [0, 1, 2, 3].map(segR).join('') +
@@ -1077,8 +1080,9 @@
       '<p class="hint">' + (X ? 'Prato completo: entra sozinho na refeição.' : ro.length ? 'A Projeção completa o que faltar de ' + ['P', 'C', 'G'].filter(c => ro.indexOf(c) < 0).map(c => SLOTN[c].toLowerCase()).join(', ').replace(/, ([^,]*)$/, ' e $1') + '.' : 'Sem papel marcado: não entra como prato principal.') + '</p>' +
       '<details class="pdet"><summary>Combina com' + (m.com && m.com.length ? ': ' + esc(m.com.map(id => { const x = R(id); return x ? (x.family || x.title) : id; }).join(', ')) : ' (opcional)') + '</summary><div class="chips">' +
       fams.map(x => '<button type="button" class="chip' + ((m.com || []).indexOf(x.id) >= 0 ? ' on' : '') + '" data-a="pmcom" data-id="' + r.id + '" data-v="' + x.id + '">' + esc(x.family || x.title) + '</button>').join('') + '</div></details>' +
-      '<h3 class="ph3">Repetir</h3><div class="chips">' + ['', 'sem', 'mes', 'xm'].map(p => '<button type="button" class="chip' + ((f ? f.per : '') === p ? ' on' : '') + '" data-a="pmfreq" data-id="' + r.id + '" data-v="' + p + '">' + (p ? PERL[p] : 'Livre') + '</button>').join('') + '</div>' +
-      (f ? '<div class="prow"><span>' + (f.per === 'xm' ? 'Meses' : 'Vezes') + '</span><div class="seg mini"><button type="button" data-a="pmfn" data-id="' + r.id + '" data-v="-1" aria-label="Menos">−</button><button type="button" disabled><b>' + f.n + '</b></button><button type="button" data-a="pmfn" data-id="' + r.id + '" data-v="1" aria-label="Mais">+</button></div></div>' : '') +
+      '<h3 class="ph3">Repetir</h3><div class="chips">' + ['', 'sem', 'mes', 'xm', 'dias'].map(p => '<button type="button" class="chip' + ((f ? f.per : '') === p ? ' on' : '') + '" data-a="pmfreq" data-id="' + r.id + '" data-v="' + p + '">' + (p ? PERL[p] : 'Livre') + '</button>').join('') + '</div>' +
+      (f && f.per === 'dias' ? '<div class="chips pmdays">' + ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((l, i) => '<button type="button" class="chip' + ((f.days || []).indexOf(i) >= 0 ? ' on' : '') + '" data-a="pmday" data-id="' + r.id + '" data-v="' + i + '" aria-pressed="' + ((f.days || []).indexOf(i) >= 0) + '">' + l + '</button>').join('') + '</div>' : '') +
+      (f && f.per !== 'dias' ? '<div class="prow"><span>' + (f.per === 'xm' ? 'Meses' : 'Vezes') + '</span><div class="seg mini"><button type="button" data-a="pmfn" data-id="' + r.id + '" data-v="-1" aria-label="Menos">−</button><button type="button" disabled><b>' + f.n + '</b></button><button type="button" data-a="pmfn" data-id="' + r.id + '" data-v="1" aria-label="Mais">+</button></div></div>' : '') +
       '<p class="hint">' + fl + (lu ? ' · última vez no calendário: ' + dlong(lu) : ' · ainda não está no calendário') + '.</p>' +
       '<div class="btnrow">' + (r.variants && r.variants.length > 1 ? '<button type="button" class="btn sm" data-a="pmall" data-id="' + r.id + '">Copiar para todas as variações</button>' : '') + (own ? '<button type="button" class="btn sm" data-a="pmreset" data-id="' + r.id + '">Voltar ao padrão</button>' : '') + '</div>';
   }
@@ -1097,7 +1101,8 @@
       if (/P/.test(p) && /C/.test(p) && /G/.test(p) && c !== 'X' && (m.p || '').indexOf('X') < 0) { /* marcou os três: continua como itens separados */ }
       return { p }; }); },
     pmcom(b) { upd(b, m => { const a = (m.com || []).slice(), v = b.dataset.v, k = a.indexOf(v); if (k >= 0) a.splice(k, 1); else a.push(v); return { com: a }; }); },
-    pmfreq(b) { upd(b, m => ({ freq: b.dataset.v ? { n: (m.freq && m.freq.per === b.dataset.v ? m.freq.n : b.dataset.v === 'xm' ? 3 : 1), per: b.dataset.v } : null })); },
+    pmfreq(b) { upd(b, m => ({ freq: b.dataset.v === 'dias' ? { n: 1, per: 'dias', days: m.freq && m.freq.per === 'dias' && m.freq.days ? m.freq.days.slice() : [] } : b.dataset.v ? { n: (m.freq && m.freq.per === b.dataset.v ? m.freq.n : b.dataset.v === 'xm' ? 3 : 1), per: b.dataset.v } : null })); },
+    pmday(b) { upd(b, m => { const f = m.freq && m.freq.per === 'dias' ? m.freq : { n: 1, per: 'dias', days: [] }, a = (f.days || []).slice(), v = +b.dataset.v, k = a.indexOf(v); if (k >= 0) a.splice(k, 1); else a.push(v); a.sort(); return { freq: { n: Math.max(1, a.length), per: 'dias', days: a } }; }); },
     pmfn(b) { upd(b, m => { const f = m.freq || { n: 1, per: 'sem' }; return { freq: { per: f.per, n: Math.max(1, Math.min(f.per === 'sem' ? 14 : f.per === 'mes' ? 30 : 24, f.n + Number(b.dataset.v))) } }; }); },
     pmreset(b) { const r = R(b.dataset.id), it = curItem(r); delete PD().meta[it.key]; save(); planSec(r); },
     pmall(b) { const r = R(b.dataset.id), it = curItem(r), m = metaOf(it), P = PD(); r.variants.forEach(v => { P.meta[r.id + '/' + v.id] = { r: m.r, p: m.p, leg: m.leg, com: (m.com || []).slice(), freq: m.freq ? Object.assign({}, m.freq) : null }; }); save(); planSec(r); toast('Planejamento copiado para as ' + r.variants.length + ' variações.'); }

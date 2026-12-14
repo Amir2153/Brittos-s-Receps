@@ -2158,7 +2158,7 @@ const MCOL = { 'Café da manhã': '#FBB800', 'Almoço': '#00AEEF', 'Janta': '#F9
 const CATS = ['Italiano', 'Malaio', 'Indiano', 'Brasileiro', 'Espanhol'];
 const MESES = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
 const DSEM = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb'];
-const VERSION = '4.8.4';
+const VERSION = '4.9';
 
 const pad = n => String(n).padStart(2, '0');
 const iso = d => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate());
@@ -2218,7 +2218,13 @@ function loadData() {
   return defaults();
 }
 let D = loadData();
-function save() { try { syncMark(); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
+/* 4.9: gravar junta as mudanças de um instante (uma gravação a cada 250 ms, não uma por toque); grava na hora ao sair do app ou antes do Espelho */
+let SAVE_T = 0;
+function flushSave() { if (SAVE_T) { clearTimeout(SAVE_T); SAVE_T = 0; } if (!flushSave.dirty) return; flushSave.dirty = false; try { syncMark(); } catch (e) {} try { localStorage.setItem(KEY, JSON.stringify(D)); } catch (e) {} }
+function save() { flushSave.dirty = true; if (!SAVE_T) SAVE_T = setTimeout(flushSave, 250); }
+window.addEventListener('pagehide', () => flushSave());
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushSave(); });
+window.addEventListener('beforeunload', () => flushSave());
 function CFG() { return D.cfg; }
 
 /* ---- Espelho da família (3.9): o app inteiro igual em todos os celulares conectados ----
@@ -2291,6 +2297,7 @@ function syLocalTs(p, c, has, json) {
 }
 /* aplica no localStorage os pedaços que vieram da família */
 function syApply(sets) {
+  try { flushSave(); } catch (e) {}
   const tops = {};
   Object.keys(sets).forEach(p => { const segs = syDec(p); (tops[segs[0]] = tops[segs[0]] || []).push([segs.slice(1), sets[p]]); });
   Object.keys(tops).forEach(k => {
@@ -2344,6 +2351,7 @@ async function syFetch(p, opt) { const r = await fetch(syncUrl(p), Object.assign
 async function syncNow() {
   if (!syncOn()) return;
   if (SY.busy) { SY.again = true; return; }
+  try { flushSave(); } catch (e) {}
   SY.busy = true; SY.again = false; syCardUI();
   const marks0 = SY.marks;
   try {
@@ -3239,13 +3247,14 @@ function render() {
   $('#ttl').textContent = rec ? 'Receita' : NAV.alvo ? 'Registrar consumo' : NAV.page ? PAGES[NAV.page] : TTL[NAV.tab];
   $$('#tabs button').forEach(b => { b.setAttribute('aria-current', b.dataset.t === NAV.tab ? 'page' : 'false'); });
   $('#screen').hidden = !!rec; $('#rhost').hidden = !rec;
+  if (rec && !views[rec.id] && window.VIEW_LAZY) VIEW_LAZY(rec);
   Object.keys(views).forEach(k => { views[k].hidden = !(rec && rec.id === k); });
   document.title = rec ? rec.title : 'Receitas';
   if (rec) { const f = D.fav.indexOf(rec.id) >= 0; const fb = $('[data-a="fav"]', views[rec.id]); fb.setAttribute('aria-pressed', f); fb.innerHTML = ic('star', f ? 'fill' : '') + ' ' + (f ? 'Favorita' : 'Favoritar'); const cb = $('[data-a="rcat"]', views[rec.id]); if (cb) { cb.innerHTML = catBtnHTML(rec); cb.classList.toggle('none', rec.m.cat === NOCAT); } }
   else {
     const body = NAV.alvo ? screenAlvo() : NAV.page ? pageHTML(NAV.page)
       : NAV.tab === 'inicio' ? screenInicio() : NAV.tab === 'receitas' ? screenReceitas() : NAV.tab === 'busca' ? screenBusca() : NAV.tab === 'calendario' ? screenCalendario() : screenOutros();
-    $('#screen').innerHTML = body;
+    if (window.SCREEN_SET) SCREEN_SET(body); else $('#screen').innerHTML = body;
   }
   renderOv(); wakeSync();
 }
@@ -3546,13 +3555,18 @@ function initNav() {
   try {
     const res = await fetch('recipes.json', { cache: 'no-cache' });
     const list = await res.json();
-    for (const name of list) { try { await loadScript('recipe-' + name + '.js'); } catch (e) { window.__miss = (window.__miss || []).concat(name); } }
+    /* 4.9: baixa todas as receitas ao mesmo tempo (antes era uma por vez) e roda na ordem da lista */
+    await Promise.all(list.map(name => new Promise(ok => { const s = document.createElement('script'); s.src = 'recipe-' + name + '.js'; s.async = false; s.onload = ok; s.onerror = () => { window.__miss = (window.__miss || []).concat(name); ok(); }; document.head.appendChild(s); })));
     prep(); syncCats(); try { if (window.V40) V40.late(); if (window.DIARIO) DIARIO.late(); if (window.V41) V41.late(); if (window.V42) V42.late(); if (window.V43) V43.late(); if (window.V45) V45.late(); } catch (e) { window.__v40Err = String(e && e.stack || e); } buildShell(); applyCfg();
-    RECIPES.forEach(r => {
-      const el = buildView(r); $('#rhost').appendChild(el);
-      decorate(r, el);
-      renderRecipe(r);
-    });
+    /* 4.9: a página de cada receita só é montada quando você abre a receita (antes eram as 225 de uma vez, ~170 mil elementos) */
+    const _rrLazy = renderRecipe;
+    renderRecipe = function (r) { if (!r || !views[r.id]) return; return _rrLazy.apply(this, arguments); };
+    window.VIEW_LAZY = function (r) {
+      if (views[r.id]) return views[r.id];
+      const el = buildView(r); el.hidden = true; $('#rhost').appendChild(el);
+      decorate(r, el); renderRecipe(r); try { applyNames(); } catch (e) {}
+      return el;
+    };
     applyNames();
     initNav(); try { history.replaceState(NAV, ''); } catch (e) {}
     render();
@@ -3570,6 +3584,6 @@ function initNav() {
 <script src="cats.js"></script>
 <script src="v40.js"></script>
 <script src="diario.js"></script>
-<script src="v41.js"></script><script src="v42.js"></script><script src="v43.js"></script><script src="v45.js"></script><script src="v45p.js"></script><script src="v45r.js"></script><script src="v45s.js"></script><script src="v45l.js"></script><script src="v46.js"></script><script src="v47.js"></script><script src="v48.js"></script><script src="v481.js"></script><script src="v482.js"></script>
+<script src="v41.js"></script><script src="v42.js"></script><script src="v43.js"></script><script src="v45.js"></script><script src="v45p.js"></script><script src="v45r.js"></script><script src="v45s.js"></script><script src="v45l.js"></script><script src="v46.js"></script><script src="v47.js"></script><script src="v48.js"></script><script src="v481.js"></script><script src="v482.js"></script><script src="v49.js"></script>
 </body>
 </html>
