@@ -237,41 +237,86 @@
       '<div class="btnrow"><button type="button" class="btn" data-a="pajauto">' + ic('swap', 'sm') + ' Ajustar automaticamente</button><button type="button" class="btn pri" data-a="pajok">' + ic('check', 'sm') + ' Salvar</button><button type="button" class="btn" data-a="pajreset">Voltar à sugestão</button></div>');
   }
 
-  /* ---------- segurar e arrastar ---------- */
+  /* ---------- segurar e arrastar ----------
+     4.9.1: arrasta para outra posição na mesma refeição, para outra refeição do mesmo dia ou para outro dia.
+     Perto da borda da grade ela rola de lado (outros dias); perto do topo ou do fim da tela, a página rola. */
   let DR = null;
   const isTouchEv = e => e.pointerType === 'touch' || e.pointerType === 'pen';
   document.addEventListener('pointerdown', e => {
     const pit = e.target.closest && e.target.closest('.pgrid .pit.pdrag'); if (!pit || e.button > 0) return;
     if (e.target.closest('[data-a="pswap2"],[data-a="pclri"],[data-a="ppick"],input')) return;
-    DR = { pit, x: e.clientX, y: e.clientY, id: e.pointerId, on: false, t: setTimeout(() => { if (DR && !DR.moved) startDrag(); }, isTouchEv(e) ? 380 : 250) };
+    DR = { pit, x: e.clientX, y: e.clientY, cx: e.clientX, cy: e.clientY, id: e.pointerId, on: false, t: setTimeout(() => { if (DR && !DR.moved) startDrag(); }, isTouchEv(e) ? 380 : 250) };
   });
+  const mealIJ = pml => { const b = pml && pml.querySelector('.pmh [data-i][data-j]'); return b ? [+b.dataset.i, +b.dataset.j] : null; };
   function startDrag() {
-    if (!DR) return; DR.on = true; const p = DR.pit; p.classList.add('dragging'); document.body.classList.add('pdragon');
+    if (!DR) return; DR.on = true; const p = DR.pit, r = p.getBoundingClientRect(); p.classList.add('dragging'); document.body.classList.add('pdragon');
     DR.sibs = $$('.pit.pdrag', p.parentElement).filter(s => s.dataset.ij === p.dataset.ij); DR.from = DR.sibs.indexOf(p); DR.to = DR.from;
+    DR.src = p.closest('.pml'); DR.tgt = DR.src; DR.grid = p.closest('.pgrid');
+    const g = p.cloneNode(true); g.classList.add('pghost'); g.classList.remove('dragging'); g.style.width = r.width + 'px'; g.style.left = r.left + 'px'; g.style.top = r.top + 'px'; document.body.appendChild(g);
+    DR.ghost = g; DR.ox = DR.x - r.left; DR.oy = DR.y - r.top;
     try { navigator.vibrate && navigator.vibrate(15); } catch (e) {}
+    DR.raf = requestAnimationFrame(autoScroll);
+  }
+  function autoScroll() {
+    if (!DR || !DR.on) return;
+    const vh = innerHeight, y = DR.cy, x = DR.cx, ed = 56;
+    if (y < ed) scrollBy(0, -Math.ceil((ed - y) / 4)); else if (y > vh - ed) scrollBy(0, Math.ceil((y - (vh - ed)) / 4));
+    const gr = DR.grid; if (gr && gr.scrollWidth > gr.clientWidth + 2) { const r = gr.getBoundingClientRect(); if (x < r.left + ed) gr.scrollLeft -= Math.ceil((r.left + ed - x) / 3); else if (x > r.right - ed) gr.scrollLeft += Math.ceil((x - (r.right - ed)) / 3); }
+    track();
+    DR.raf = requestAnimationFrame(autoScroll);
+  }
+  function track() {
+    const d = DR; if (!d || !d.on) return;
+    d.ghost.style.left = (d.cx - d.ox) + 'px'; d.ghost.style.top = (d.cy - d.oy) + 'px';
+    const el = document.elementFromPoint(d.cx, d.cy), pml = el && el.closest && el.closest('.pgrid .pml');
+    $$('.pml.pdropm').forEach(m => { if (m !== pml) m.classList.remove('pdropm'); });
+    d.sibs.forEach(s => s.classList.remove('dropa', 'dropb'));
+    d.tgt = pml || null;
+    if (!pml) return;
+    if (pml !== d.src) { pml.classList.add('pdropm'); return; }
+    const mids = d.sibs.map(s => { const r = s.getBoundingClientRect(); return r.top + r.height / 2; });
+    let to = 0; mids.forEach((m, k) => { if (d.sibs[k] !== d.pit && d.cy > m) to = k + (k >= d.from ? 0 : 1); }); if (d.cy <= Math.min.apply(null, mids)) to = 0;
+    to = Math.max(0, Math.min(d.sibs.length - 1, to)); d.to = to;
+    d.sibs.forEach((s, k) => { s.classList.toggle('dropb', k === to && to < d.from); s.classList.toggle('dropa', k === to && to > d.from); });
   }
   document.addEventListener('pointermove', e => {
     if (!DR) return;
     if (!DR.on) { if (Math.abs(e.clientX - DR.x) + Math.abs(e.clientY - DR.y) > 8) { clearTimeout(DR.t); DR = null; } return; }
-    e.preventDefault(); DR.moved = true;
-    const dy = e.clientY - DR.y; DR.pit.style.transform = 'translateY(' + dy + 'px)';
-    const mids = DR.sibs.map(s => { const r = s.getBoundingClientRect(); return r.top + r.height / 2; });
-    let to = 0; mids.forEach((m, k) => { if (DR.sibs[k] !== DR.pit && e.clientY > m) to = k + (k >= DR.from ? 0 : 1); }); if (e.clientY <= Math.min.apply(null, mids)) to = 0;
-    to = Math.max(0, Math.min(DR.sibs.length - 1, to)); DR.to = to;
-    DR.sibs.forEach((s, k) => { s.classList.toggle('dropb', k === to && to < DR.from); s.classList.toggle('dropa', k === to && to > DR.from); });
+    e.preventDefault(); DR.moved = true; DR.cx = e.clientX; DR.cy = e.clientY; track();
   }, { passive: false });
-  document.addEventListener('touchmove', e => { if (DR && DR.on) e.preventDefault(); }, { passive: false });
+  document.addEventListener('touchmove', e => { if (DR && DR.on) { e.preventDefault(); const t = e.touches[0]; if (t) { DR.cx = t.clientX; DR.cy = t.clientY; } } }, { passive: false });
   function endDrag(cancel) {
     if (!DR) return; clearTimeout(DR.t); const d = DR; DR = null;
     if (!d.on) return;
-    document.body.classList.remove('pdragon'); d.pit.classList.remove('dragging'); d.pit.style.transform = ''; d.sibs.forEach(s => s.classList.remove('dropa', 'dropb'));
+    cancelAnimationFrame(d.raf); if (d.ghost && d.ghost.parentNode) d.ghost.parentNode.removeChild(d.ghost);
+    document.body.classList.remove('pdragon'); d.pit.classList.remove('dragging'); d.pit.style.transform = ''; d.sibs.forEach(s => s.classList.remove('dropa', 'dropb')); $$('.pml.pdropm').forEach(m => m.classList.remove('pdropm'));
     window.__pjNoClick = Date.now();
-    if (cancel || d.to === d.from) return;
-    const ij = d.pit.dataset.ij.split(',').map(Number), m = A().curPlan()[ij[0]].meals[ij[1]];
+    if (cancel || !d.tgt) return;
+    const ij = d.pit.dataset.ij.split(',').map(Number), plan = A().curPlan(), m = plan[ij[0]].meals[ij[1]];
+    if (d.tgt !== d.src) { moveTo(ij, +d.pit.dataset.n, mealIJ(d.tgt)); return; }
+    if (d.to === d.from) return;
     const ns = d.sibs.map(s => +s.dataset.n), order = ns.slice(); const mv = order.splice(d.from, 1)[0]; order.splice(d.to, 0, mv);
     const items = m.items.slice(), keep = items.filter((x, k) => ns.indexOf(k) < 0); m.items = order.map(k => items[k]).concat(keep);
     A().touch(ij[0]); save(); rerender(); toast('Ordem mudada.');
   }
+  /* leva o item n da refeição ij para a refeição tj (pode ser outro dia) */
+  function moveTo(ij, n, tj) {
+    if (!tj) return; const plan = A().curPlan(), sd = plan[ij[0]], td = plan[tj[0]]; if (!sd || !td) return;
+    const sm = sd.meals[ij[1]], tm = td.meals[tj[1]], x = sm && sm.items[n]; if (!x || !tm || !x.key) return;
+    if (tm.out) { toast(A().mLabel(tm.k) + ' está marcada como comer fora. Toque na sacola dela para voltar a comer em casa.'); return; }
+    sm.items.splice(n, 1);
+    ['gp', 'gpk', 'gsum', 'lk', 'lkc'].forEach(k => { delete x[k]; });
+    const smi = A().miOf(sm.k), tmi = A().miOf(tm.k);
+    if (tmi === 3) x.slot = '*'; else if (x.slot === '*') { const it = A().byKey(x.key); x.slot = (it && A().rolesOf(A().metaOf(it))[0]) || 'C'; }
+    const k = tm.items.findIndex(y => !y.key && (y.none || y.slot === x.slot));
+    if (k >= 0) { tm.items.splice(k, 1, x); if (!tm.items.some((y, q) => q !== k && y.key)) delete x.extra; }
+    else { if (tm.items.some(y => y.key)) { x.extra = 1; delete x.a; } else delete x.extra; tm.items.push(x); }
+    if (smi === 3 && !sm.items.some(y => y.key)) sm.items = [];
+    A().touch(ij[0]); if (tj[0] !== ij[0]) A().touch(tj[0]); save(); rerender();
+    const it = A().byKey(x.key);
+    toast((it ? it.short : 'Item') + ' foi para ' + A().mLabel(tm.k) + (td.date !== sd.date ? ', ' + dlong(td.date) : '') + '.');
+  }
+  window.PJ_MOVE = moveTo;
   document.addEventListener('pointerup', () => endDrag(false));
   document.addEventListener('pointercancel', () => endDrag(true));
   document.addEventListener('click', e => { if (window.__pjNoClick && Date.now() - window.__pjNoClick < 400) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -287,7 +332,8 @@
   st.textContent = [
     '.pmf{display:flex;flex-wrap:wrap;gap:4px;align-items:center;padding:6px 0 2px;border-top:1px dashed var(--line);margin-top:4px}.pmf .btn{padding:4px 8px;font-size:.78rem}',
     '.palink{cursor:pointer}.palink .paj{margin-left:auto;white-space:nowrap;color:var(--accent);font-size:.78rem}.palert.palink{display:flex;gap:6px;align-items:flex-start}',
-    '.pit.pdrag{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.pit.dragging{position:relative;z-index:5;background:var(--surface);box-shadow:0 6px 18px rgba(0,0,0,.25);border-radius:8px;opacity:.95}.pdragon,.pdragon *{cursor:grabbing!important}.pit.dropb{box-shadow:inset 0 3px 0 var(--accent)}.pit.dropa{box-shadow:inset 0 -3px 0 var(--accent)}',
+    '.pghost{position:fixed;z-index:9999;pointer-events:none;background:var(--surface);box-shadow:0 10px 26px rgba(0,0,0,.3);border-radius:8px;opacity:.95;transform:rotate(-1.5deg)}.pit.dragging{opacity:.35}.pml.pdropm{outline:2px dashed var(--accent);outline-offset:2px;border-radius:10px;background:color-mix(in srgb,var(--accent) 8%,transparent)}',
+    '.pit.pdrag{touch-action:pan-y;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}.pit.dragging{position:relative;z-index:5;background:var(--surface);box-shadow:0 6px 18px rgba(0,0,0,.25);border-radius:8px;opacity:.35}.pdragon,.pdragon *{cursor:grabbing!important}.pit.dropb{box-shadow:inset 0 3px 0 var(--accent)}.pit.dropa{box-shadow:inset 0 -3px 0 var(--accent)}',
     '.repc .chip{font-size:.8rem}.reprow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}.reprow .inp.sm{width:72px}.reprow select.inp.sm{width:auto}.repend{display:grid;grid-template-columns:auto 1fr;gap:6px 10px;align-items:center}.repend .reprow{margin:0}',
     '.wdb{display:flex;gap:4px}.wdc{width:32px;height:32px;border-radius:50%;border:1px solid var(--line);background:var(--surface);color:var(--ink);font:inherit;font-size:.8rem;cursor:pointer}.wdc.on{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}',
     '.pcl .chk{padding:4px 0}',

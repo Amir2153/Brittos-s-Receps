@@ -111,8 +111,25 @@
       else { const ratio = dayDiff(last, d) / iv; w *= ratio < 0.5 ? 0.04 : ratio < 1 ? 0.3 : Math.min(4, ratio); }
     } else if (last && !it.simple) { const ds = dayDiff(last, d); w *= ds <= 1 ? 0.2 : ds <= 3 ? 0.6 : 1; }
     if (ctx.day.indexOf(it.key) >= 0) w *= it.simple ? 0.3 : 0.03;
+    if (!it.simple && PD().cfg.pantryBias !== false) { const pb = pantryBonus(it); if (pb > 1) w *= pb; } /* 4.9.1: tem em casa */
     return w;
   }
+  /* 4.9.1: receitas cujo ingrediente principal está na Despensa sobem nas sugestões */
+  let PKC = null;
+  function pantryKeys() {
+    if (PKC && Date.now() - PKC.t < 15000) return PKC.l;
+    const P = PD(), H = P.have || {}, lim = addDays(todayIso(), -30), l = [];
+    Object.keys(H).forEach(k => { if (H[k] && H[k].v > 0) l.push(k.slice(0, k.lastIndexOf('|'))); });
+    (P.buys || []).forEach(b => { if (b.d >= lim && l.indexOf(b.key) < 0) l.push(b.key); });
+    PKC = { t: Date.now(), l: l.map(k => k.split(' ')) }; return PKC.l;
+  }
+  function pantryBonus(it) {
+    const r = R(it.id), mains = (r && r.m && r.m.main) || []; if (!mains.length) return 1;
+    const pk = pantryKeys(); if (!pk.length) return 1;
+    let hit = 0; mains.forEach(mn => { const w = keyOf(synName(String(mn).toLowerCase())).split(' ').filter(x => x.length > 2); if (w.length && pk.some(p => w.every(x => p.indexOf(x) >= 0))) hit++; });
+    return hit ? 1 + 1.5 * hit / mains.length * (hit === mains.length ? 1.4 : 1) : 1;
+  }
+  window.PANTRY_BONUS = pantryBonus;
   function pickW(list) {
     const tot = list.reduce((s, x) => s + x.w, 0); if (!(tot > 0)) return null;
     let r = Math.random() * tot;
@@ -152,6 +169,7 @@
     }).filter(Boolean);
   }
   function fillMeal(meal, mi, d, ctx) {
+    if (meal.out) { meal.items = []; return meal; } /* 4.9.1: vamos comer fora */
     meal.items = meal.items.filter(x => x.key || x.lock || x.none);
     for (let guard = 0; guard < 8; guard++) {
       const cov = coverOf(meal), need = needSlots(meal, mi).filter(s => s !== '*' && !cov[s]);
@@ -266,6 +284,12 @@
     const g = { kcal: 0, prot: 0, carb: 0, fat: 0 }; let n = 0;
     (D.people || []).forEach(p => { const go = p.goal || {}; if (Number(go.kcal) > 0) { n++; NK.forEach(k => { g[k] += Number(go[k]) || 0; }); } });
     if (!n) return null;
+    /* 4.9.1: a meta escolhida na Projeção (macros digitadas ou de uma pessoa) manda na proporção de P/C/G das sugestões */
+    const tc = PD().cfg.tgt || {}, src = tc.mode === 'm' && tc.kcal > 0 ? tc : tc.mode === 'p' ? ((D.people || []).find(p => p.id === tc.id) || {}).goal : null;
+    if (src && Number(src.kcal) > 0) {
+      ['prot', 'carb', 'fat'].forEach(k => { const v = Number(src[k]); if (v > 0) g[k] = v * g.kcal / Number(src.kcal); });
+      fitKcal(g); return Object.assign(g, { n, hard: '', src: tc.mode });
+    }
     const h = PD().cfg.hard === false ? null : hardest();
     if (h && n > 1) ['prot', 'carb', 'fat'].forEach(k => { g[k] = Math.max(g[k], g.kcal * h.sh[k] / KF[k]); });
     fitKcal(g);
@@ -412,6 +436,7 @@
     const sum = { kcal: 0, prot: 0, carb: 0, fat: 0 }; ps.forEach(p => NK.forEach(k => { sum[k] += Number(p.goal[k]) || 0; }));
     const c = PD().cfg.tgt || {}, p = c.mode === 'p' && ps.find(x => x.id === c.id), o = {};
     if (p) { NK.forEach(k => { o[k] = Number(p.goal[k]) || 0; }); return { f: o.kcal / G.kcal, tg: o, label: p.name }; }
+    if (c.mode === 'm' && c.kcal > 0) { NK.forEach(k => { o[k] = Number(c[k]) || G[k] * c.kcal / G.kcal; }); return { f: c.kcal / G.kcal, tg: o, label: 'meta digitada' }; }
     if (c.mode === 'n' && c.kcal > 0) { const r = c.kcal / sum.kcal; NK.forEach(k => { o[k] = sum[k] * r; }); return { f: c.kcal / G.kcal, tg: o, label: 'número digitado' }; }
     NK.forEach(k => { o[k] = sum[k] / ps.length; }); return { f: o.kcal / G.kcal, tg: o, label: ps.length > 1 ? 'média da família' : ps[0].name };
   }
@@ -436,11 +461,15 @@
   }
   function mealHTML(i, j, meal, pd, G, B, acc) {
     const mi = miOf(meal.k), cov = coverOf(meal), need = needSlots(meal, mi), sh = shareOf(meal.k, pd.meals.map(y => y.k));
+    const outB = '<button type="button" class="iconb sm pmout' + (meal.out ? ' on' : '') + '" data-a="pmout" data-i="' + i + '" data-j="' + j + '" aria-pressed="' + !!meal.out + '" aria-label="' + (meal.out ? 'Vamos comer em casa' : 'Vamos comer fora') + '" title="' + (meal.out ? 'Voltar a comer em casa' : 'Vamos comer fora (não faz esta refeição)') + '">' + ic('bag', 'sm') + '</button>';
+    if (meal.out) { acc._sh = (acc._sh || 0) + sh;
+      return '<div class="pml pout"><div class="pmh"><span class="mdot" style="background:' + (MCOL[meal.k] || MCOL[ML[mi]]) + '"></span><b>' + esc(mLabel(meal.k)) + '</b><span class="pouttag">Comer fora</span>' + outB + '</div>' +
+        '<p class="pouth">Vamos comer fora: não fazemos esta refeição. Não entra na lista de compras nem nas Tarefas. Toque na sacola para voltar a comer em casa.</p></div>'; }
     const P2 = G ? portions(meal.items.filter(x => x.key), mi, G, sh) : [], mn = { kcal: 0, prot: 0, carb: 0, fat: 0 };
     P2.forEach(o => NK.forEach(k => { mn[k] += o.t[k]; })); NK.forEach(k => { acc[k] += mn[k]; }); acc._sh = (acc._sh || 0) + sh;
     let h = '<div class="pml"><div class="pmh"><span class="mdot" style="background:' + (MCOL[meal.k] || MCOL[ML[mi]]) + '"></span><b>' + esc(mLabel(meal.k)) + '</b>' +
       (B ? '<span class="pmk">' + g0(mn.kcal * B.f) + '<small> kcal</small></span>' : '') +
-      '<button type="button" class="iconb sm" data-a="ppplus" data-i="' + i + '" data-j="' + j + '" aria-label="Adicionar mais um item em ' + esc(mLabel(meal.k)) + '" title="Adicionar mais um item">' + ic('plus', 'sm') + '</button>' +
+      '<button type="button" class="iconb sm" data-a="ppplus" data-i="' + i + '" data-j="' + j + '" aria-label="Adicionar mais um item em ' + esc(mLabel(meal.k)) + '" title="Adicionar mais um item">' + ic('plus', 'sm') + '</button>' + outB +
       '<button type="button" class="iconb sm" data-a="pmregen" data-i="' + i + '" data-j="' + j + '" aria-label="Trocar ' + esc(mLabel(meal.k)) + ' inteira" title="Gerar esta refeição de novo">' + ic('swap', 'sm') + '</button></div>';
     meal.items.forEach((x, n) => {
       const it = x.key && byKey(x.key), o = P2.find(q => q.x === x);
@@ -503,6 +532,14 @@
   ACT.pgauto = function () { const o = U.ov, x = curPlan()[o.i].meals[o.j].items[o.n]; if (x) delete x.g; touch(o.i); save(); U.ov = null; rerender(); };
   ACT.ptgt = function () { setOv({ k: 'ptgt' }); };
   ACT.ptset = function (b) { const c = PD().cfg; c.tgt = b.dataset.v === 'fam' ? { mode: 'fam' } : { mode: 'p', id: b.dataset.v }; save(); U.ov = null; rerender(); };
+  ACT.ptmac = function () {
+    const rd = k => parseFloat(String(($('#ptm-' + k) || {}).value || '').replace(/\./g, '').replace(',', '.'));
+    const o = { mode: 'm', kcal: Math.round(rd('kcal')), prot: Math.round(rd('prot')) || 0, carb: Math.round(rd('carb')) || 0, fat: Math.round(rd('fat')) || 0 };
+    if (!(o.kcal > 300)) { toast('Digite as calorias do dia (ex.: 2200).'); return; }
+    if (!(o.prot > 0 || o.carb > 0 || o.fat > 0)) { toast('Digite pelo menos uma das macros (proteína, carboidrato ou gordura).'); return; }
+    const e = o.prot * 4 + o.carb * 4 + o.fat * 9; PD().cfg.tgt = o; save(); U.ov = null; rerender();
+    toast('Meta da Projeção: ' + o.kcal + ' kcal · P ' + o.prot + ' · C ' + o.carb + ' · G ' + o.fat + ' g' + (e > o.kcal * 1.05 ? ' (as macros somam ' + Math.round(e) + ' kcal; o app encolhe carboidrato e gordura)' : '') + '. Toque em Gerar para refazer os dias.');
+  };
   ACT.ptnum = function () { const v = parseFloat(String(($('#ptin') || {}).value || '').replace(/\./g, '').replace(',', '.')); if (!(v > 300)) { toast('Digite as calorias do dia (ex.: 2200).'); return; } PD().cfg.tgt = { mode: 'n', kcal: Math.round(v) }; save(); U.ov = null; rerender(); };
   ACT.pstart = function () { const f = fromIso(projStart()); U.cm = { y: f.getFullYear(), m: f.getMonth() }; setOv({ k: 'pstart' }); };
   ACT.pstd = function (b) { const d = b.dataset.d; U.proj.from = (U.proj.days || 3) >= 7 ? weekStart(d) : d; U.ov = null; rerender(); };
@@ -537,6 +574,12 @@
     pregen() { genAll(); rerender(); toast('Dias de hoje em diante gerados de novo; os passados ficaram.'); },
     pmeals(b) { const c = PD().cfg, v = Number(b.dataset.v), k = c.meals.indexOf(v); if (k >= 0) { if (c.meals.length > 1) c.meals.splice(k, 1); } else c.meals.push(v); save(); rerender(); },
     pveg() { const P = PD(); P.cfg.veg = !P.cfg.veg; save(); const plan = curPlan(); plan.forEach((pd, i) => pd.meals.forEach(m => { const ctx = ctxFor(plan, i); if (!P.cfg.veg) m.items = m.items.filter(x => x.slot !== 'V' || x.a); fillMeal(m, miOf(m.k), pd.date, ctx); })); save(); rerender(); },
+    pmout(b) {
+      const i = +b.dataset.i, j = +b.dataset.j, plan = curPlan(), pd = plan[i], m = pd && pd.meals[j]; if (!m) return;
+      if (!m.out) { m.outItems = m.items; m.items = []; m.out = 1; toast(mLabel(m.k) + ' de ' + dlong(pd.date) + ': vamos comer fora.'); }
+      else { delete m.out; m.items = (m.outItems || []).filter(x => x.key || x.none); delete m.outItems; if (!m.items.length) { const ctx = ctxFor(plan, i); pd.meals[j] = genMeal(miOf(m.k), pd.date, ctx, m.k); } toast(mLabel(m.k) + ': de volta em casa.'); }
+      touch(i); save(); rerender();
+    },
     pmregen(b) { const i = +b.dataset.i, j = +b.dataset.j, plan = curPlan(), pd = plan[i], m = pd.meals[j]; m.items = []; const ctx = ctxFor(plan, i); pd.meals[j] = genMeal(miOf(m.k), pd.date, ctx, m.k); touch(i); save(); rerender(); },
     pswap2(b) {
       const i = +b.dataset.i, j = +b.dataset.j, n = +b.dataset.n, plan = curPlan(), pd = plan[i], m = pd.meals[j], x = m.items[n], mi = miOf(m.k);
@@ -797,6 +840,7 @@
     for (let i = 0; i < days; i++) {
       const d = addDays(from, i);
       dayEnts(d).forEach(e => {
+        if (e.sob || e.sb49) return; /* 4.9.1: sobra já está pronta, não se compra de novo */
         if (e.id === '_s') { const k = e.nm || e.s; simple[k] = (simple[k] || 0) + 1; return; }
         const r = R(e.id); if (!r) return;
         const vis = visOf(e, d), f = (base + vis) / base * (e.who && !e.o ? whoFrac(e.who).f : 1), rows = rowsFor(e), nm = entryName(e, r);
@@ -1003,7 +1047,7 @@
     const S30 = shopData(30), seen = [], out = [], H = PD().have || {};
     S30.items.forEach(a => { if (a.have > 0 || (H[a.k] && H[a.k].v > 0)) { out.push(a); seen.push(a.key); } });
     (PD().buys || []).forEach(b => { if (seen.some(k => kMatch(b.key, k))) return; const a = { k: b.key + '|' + b.u, key: b.key, u: b.u, n: cap(b.n), v: 0, from: [] }; seen.push(a.key); const st = stockOf(a); if (st.v > 0) { a.have = st.v; a.est = true; out.push(a); } });
-    Object.keys(H).forEach(k => { const i = k.lastIndexOf('|'), key = k.slice(0, i); if (!(H[k].v > 0) || seen.some(x => kMatch(key, x))) return; seen.push(key); const a = { k, key, u: k.slice(i + 1), n: cap(key), v: 0, from: [] }; a.have = stockOf(a).v; if (a.have > 0) out.push(a); });
+    Object.keys(H).forEach(k => { const i = k.lastIndexOf('|'), key = k.slice(0, i); if (!(H[k].v > 0) || seen.some(x => kMatch(key, x))) return; seen.push(key); const a = { k, key, u: k.slice(i + 1), n: cap(H[k].n || key), v: 0, from: [], own: 1 }; a.have = stockOf(a).v; if (a.have > 0) out.push(a); });
     return out.sort((x, y) => x.n.localeCompare(y.n, 'pt-BR'));
   }
   function lastBuy(a) { const l = buysFor(a).sort((x, y) => x.d < y.d ? 1 : -1)[0]; return l ? dmy(l.d) + ' · ' + l.local : ''; }
@@ -1011,12 +1055,35 @@
     const L = pantryList(), nb = (PD().buys || []).length;
     let h = '<div class="card"><h3>' + ic('up', 'sm') + ' Subir compras</h3><p class="hint">Use o mesmo arquivo de preços (item, local, embalagem, unidade, preço, data; pode ter <b>moeda</b> e <b>quantidade comprada</b>). Ele atualiza os preços e põe na Despensa o que foi comprado nos últimos 60 dias. O que as receitas salvas no Calendário gastam sai sozinho, dia a dia.</p>' +
       '<div class="btnrow"><label class="btn pri">' + ic('up', 'sm') + ' Subir arquivo de compras<input type="file" accept=".csv,text/csv,text/plain" data-i="shprices" hidden></label></div>' + (nb ? '<p class="hint">' + nb + (nb === 1 ? ' compra registrada.' : ' compras registradas.') + '</p>' : '') + '</div>';
-    if (!L.length) return h + '<p class="empty">A Despensa está vazia. Suba o arquivo de compras ou diga o que tem em casa na lista Por item (botão Tenho).</p>';
+    h = pantryAddHTML() + h;
+    if (!L.length) return h + '<p class="empty">A Despensa está vazia. Adicione acima o que tem em casa, suba o arquivo de compras ou use o botão Tenho na lista Por item.</p>';
     return h + '<div class="card"><div class="shh"><span>O que tenho</span><span>Quanto</span></div>' + L.map(a => { const lb = lastBuy(a);
       return '<div class="shr"><div class="shl"><b>' + esc(a.n) + '</b><small class="rs" style="display:block">' + (a.v > 0 ? 'Precisa de ' + esc(qfmt(a.v, a.u)) + ' nos próximos 30 dias' : 'Sem uso planejado') + (lb ? ' · última compra ' + esc(lb) : '') + '</small></div>' +
-        '<div class="shq"><b>' + esc(qfmt(a.have, a.u)) + '</b>' + (a.est ? '<small class="hint">estimado</small>' : '') + '<button type="button" class="chip" data-a="shave" data-k="' + esc(a.k) + '">Ajustar</button></div></div>'; }).join('') + '</div>' +
+        '<div class="shq"><b>' + esc(qfmt(a.have, a.u)) + '</b>' + (a.est ? '<small class="hint">estimado</small>' : '') + '<button type="button" class="chip" data-a="shave" data-k="' + esc(a.k) + '">Ajustar</button>' + (a.own ? '<button type="button" class="iconb sm" data-a="pndel" data-k="' + esc(a.k) + '" aria-label="Tirar ' + esc(a.n) + ' da Despensa">' + ic('trash', 'sm') + '</button>' : '') + '</div></div>'; }).join('') + '</div>' +
       '<p class="hint">Estimado = o que você disse que tinha + compras − o que as receitas do calendário usaram desde então. Pesou e deu diferente? Toque em Ajustar.</p>';
   }
+  function pantryAddHTML() {
+    const nm = []; try { shopData(30).items.forEach(a => { if (nm.indexOf(a.n) < 0) nm.push(a.n); }); } catch (e) {}
+    (PD().buys || []).forEach(b => { const n = cap(b.n || b.key); if (nm.indexOf(n) < 0) nm.push(n); });
+    const P = PD(), cf = P.cfg.pantryBias !== false;
+    return '<div class="card pnadd"><h3>' + ic('plus', 'sm') + ' Adicionar o que tenho em casa</h3><p class="hint">A qualquer momento, com ou sem semana planejada. O que está aqui sai da lista de compras e ajuda nas sugestões da Projeção.</p>' +
+      '<input id="pnn" class="inp" type="text" placeholder="Item (ex.: arroz, ovos, peito de frango)" list="pnl" autocomplete="off"><datalist id="pnl">' + nm.sort((a, b) => a.localeCompare(b, 'pt-BR')).map(n => '<option value="' + esc(n) + '">').join('') + '</datalist>' +
+      '<div class="addrow" style="margin-top:6px"><input id="pnq" class="inp" type="text" inputmode="decimal" placeholder="Quantidade" autocomplete="off"><select id="pnu" class="inp" style="max-width:96px">' + ['g', 'kg', 'ml', 'l', 'un'].map(u => '<option value="' + u + '">' + u + '</option>').join('') + '</select><button type="button" class="btn pri" data-a="pnadd">Adicionar</button></div>' +
+      '<label class="chk" style="margin-top:8px"><input type="checkbox" data-i="pnbias"' + (cf ? ' checked' : '') + '><span>Na Projeção, sugerir primeiro receitas com o que tenho em casa</span></label></div>';
+  }
+  INP.pnbias = function (t) { PD().cfg.pantryBias = !!t.checked; save(); };
+  ACT.pnadd = function () {
+    const name = String(($('#pnn') || {}).value || '').trim(), q = parseFloat(String(($('#pnq') || {}).value || '').replace(/\./g, '').replace(',', '.')), u0 = ($('#pnu') || {}).value || 'g';
+    if (!name) { toast('Escreva o nome do item.'); return; }
+    if (!(q > 0)) { toast('Escreva a quantidade.'); return; }
+    const u = u0 === 'kg' ? 'g' : u0 === 'l' ? 'ml' : u0, v = q * (u0 === 'kg' || u0 === 'l' ? 1000 : 1);
+    let key = keyOf(synName(name.toLowerCase()));
+    try { const m = shopData(60).items.find(a => a.u === u && (a.key === key || kMatch(key, a.key))); if (m) key = m.key; } catch (e) {}
+    const P = PD(); P.have = P.have || {}; const k = key + '|' + u, old = P.have[k], st = old ? stockOf({ k, key, u, n: name }).v : 0;
+    P.have[k] = { v: Math.round((st + v) * 100) / 100, at: todayIso(), ts: Date.now(), n: old && old.n ? old.n : name };
+    PKC = null; save(); rerender(); toast(cap(name) + ': ' + qfmt(P.have[k].v, u) + ' na Despensa.');
+  };
+  ACT.pndel = function (b) { const P = PD(); if (P.have) delete P.have[b.dataset.k]; PKC = null; save(); rerender(); toast('Saiu da Despensa.'); };
   function haveSheet(o) {
     const a = findA(o.k); if (!a) return '';
     const units = a.u === 'g' ? [['g', 1], ['kg', 1000]] : a.u === 'ml' ? [['ml', 1], ['l', 1000]] : [['un.', 1]];
@@ -1038,7 +1105,7 @@
     shunit(b) { const v = $('#hvin') ? $('#hvin').value : ''; U.ov.unit = b.dataset.v; renderOv(); if ($('#hvin')) $('#hvin').value = v; },
     shhok() { const o = U.ov, v = parseFloat(String(($('#hvin') || {}).value || '').replace(/\./g, '').replace(',', '.')), m = o.unit === 'kg' || o.unit === 'l' ? 1000 : 1; const P = PD(); P.have = P.have || {};
       const a = findA(o.key); if (a) haveLegacy(a).forEach(x => { delete P.have[x.hk]; });
-      if (v > 0) P.have[o.key] = { v: v * m, at: todayIso(), ts: Date.now() }; else P.have[o.key] = { v: 0, at: todayIso(), ts: Date.now() }; save(); U.ov = null; rerender(); },
+      const nm0 = (P.have[o.key] || {}).n; P.have[o.key] = { v: v > 0 ? v * m : 0, at: todayIso(), ts: Date.now() }; if (nm0) P.have[o.key].n = nm0; save(); U.ov = null; rerender(); },
     shhzero() { const P = PD(); if (P.have) { const a = findA(U.ov.key); if (a) haveLegacy(a).forEach(x => { delete P.have[x.hk]; }); P.have[U.ov.key] = { v: 0, at: todayIso(), ts: Date.now() }; } save(); U.ov = null; rerender(); },
     shcopy() {
       const P = PD(), S2 = SD45();
@@ -1380,10 +1447,14 @@
     if (o && o.k === 'ptgt') {
       const G = famGoal(), B = basis(G), c = PD().cfg.tgt || { mode: 'fam' }, ps = (D.people || []).filter(p => p.goal && Number(p.goal.kcal) > 0);
       const opt = (v, on, l, sub) => '<button type="button" class="lrow' + (on ? ' on' : '') + '" data-a="ptset" data-v="' + v + '"><b>' + esc(l) + '</b><small>' + sub + '</small></button>';
-      return sheet('Meta de calorias da Projeção', '<div class="stack">' + opt('fam', c.mode !== 'p' && c.mode !== 'n', 'Média da família', ps.length ? g0(ps.reduce((a, p) => a + Number(p.goal.kcal), 0) / ps.length) + ' kcal' : '') +
+      const mv = k => c.mode === 'm' && c[k] > 0 ? g0(c[k]) : '';
+      const mform = '<h4 style="margin-top:14px">Ou digite a meta completa</h4><p class="hint">Calorias, proteína, carboidrato e gordura do dia, para uma pessoa. As sugestões de cardápio (Gerar, Trocar, refazer a refeição) passam a buscar essas proporções.</p>' +
+        '<div class="ptm91">' + [['kcal', 'Calorias', 'kcal'], ['prot', 'Proteína', 'g'], ['carb', 'Carboidrato', 'g'], ['fat', 'Gordura', 'g']].map(f => '<label><span>' + f[1] + ' <small>' + f[2] + '</small></span><input id="ptm-' + f[0] + '" class="inp" type="text" inputmode="numeric" value="' + mv(f[0]) + '"></label>').join('') + '</div>' +
+        '<div class="btnrow"><button type="button" class="btn pri" data-a="ptmac">Usar esta meta</button></div>';
+      return sheet('Meta da Projeção', '<div class="stack">' + opt('fam', c.mode !== 'p' && c.mode !== 'n' && c.mode !== 'm', 'Média da família', ps.length ? g0(ps.reduce((a, p) => a + Number(p.goal.kcal), 0) / ps.length) + ' kcal' : '') +
         ps.map(p => opt(p.id, c.mode === 'p' && c.id === p.id, p.name, g0(p.goal.kcal) + ' kcal · P ' + g0(p.goal.prot) + ' · C ' + g0(p.goal.carb) + ' · G ' + g0(p.goal.fat) + ' g')).join('') + '</div>' +
         '<label class="lab" for="ptin">Ou digite as calorias do dia</label><div class="btnrow"><input id="ptin" class="inp" type="text" inputmode="numeric" value="' + (c.mode === 'n' ? c.kcal : '') + '" placeholder="ex.: 2200"><button type="button" class="btn pri" data-a="ptnum">Usar</button></div>' +
-        '<p class="hint">Muda só os números mostrados (quanto uma pessoa come e quanto da meta isso é). As receitas sorteadas continuam pensadas para a família toda.</p>', true);
+        mform + '<p class="hint">Com a média da família ou só calorias, as sugestões seguem as metas da família. Com uma pessoa ou com a meta completa, as sugestões seguem a proporção de proteína, carboidrato e gordura dela; as quantidades continuam para a família toda. Depois de mudar, toque em Gerar de novo para refazer os dias.</p>', true);
     }
     if (o && o.k === 'pstart') return sheet('Começar a Projeção em', '<div class="card flat">' + calGrid('pstd', { sel: projStart() }) + '</div><div class="btnrow"><button type="button" class="btn" data-a="pstd" data-d="' + todayIso() + '">Hoje</button></div>', true);
     return _ov41.apply(this, arguments);

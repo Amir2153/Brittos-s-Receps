@@ -127,6 +127,7 @@
     ['comi', 'fork', 'Refeição ou alimento comido', 'No Registro de hoje, na refeição desta hora'],
     ['agua', 'drop', 'Água tomada', 'Com a hora, para cada pessoa'],
     ['shop', 'cart', 'Item na lista de compras', 'Escolhe a semana, a compra e se repete'],
+    ['despensa', 'home', 'O que tenho em casa (Despensa)', 'A qualquer momento, sem precisar de semana planejada'],
     ['terc', 'bag', 'Comida feita por outros', 'Restaurante, festa, casa de amigos: monta por botões'],
     ['prod', 'box', 'Produto de marca', 'Comprado pronto: rótulo, fotos ou busca na internet'],
     ['rec', 'book', 'Receita própria', 'Ingredientes, rendimento e validade'],
@@ -144,6 +145,7 @@
     const v = b.dataset.v; U.ov = null;
     if (v === 'comi') { U.sel = todayIso(); nav({ tab: 'calendario', cal: 'registro', page: null, rid: null, alvo: null }, true); setOv({ k: 'xpick', m: mealNow(), q: '', kd: 'rec' }); return; }
     if (v === 'agua') return ACT.agua();
+    if (v === 'despensa') { U.shopMode = 'pantry'; nav({ tab: 'inicio', page: 'compras', rid: null, alvo: null }, true); setTimeout(() => { const i = $('#pnn'); if (i) i.focus(); }, 60); return; }
     if (v === 'shop') return window.V45S && V45S.addItem ? V45S.addItem() : nav({ tab: 'inicio', page: 'compras', rid: null, alvo: null }, true);
     if (v === 'terc') return window.V45R && V45R.terc ? V45R.terc() : toast('Em breve.');
     if (v === 'prod') return window.V45R && V45R.prod ? V45R.prod() : toast('Em breve.');
@@ -269,7 +271,7 @@
       if (exd.length >= 3 && nex.length >= 3) { const a1 = av2(exd), a2 = av2(nex); ins.push('Com exercício, alimentação com <b>' + nf0.format(a1) + '</b> pontos; sem, <b>' + nf0.format(a2) + '</b>.'); }
       h += ins.length ? '<ul class="ins">' + ins.map(x => '<li>' + x + '</li>').join('') + '</ul>' : '<p class="hint">Com mais dias registrados (sono e comida), aparece aqui o que um influencia no outro.</p>';
     } else h += '<p class="empty">Registre comida, sono e exercício para cruzar os três.</p>';
-    h += '<div class="btnrow"><button type="button" class="btn sm" data-a="gocons">' + ic('cons', 'sm') + ' Consolidado</button><button type="button" class="btn sm" data-a="hgo" data-t="tab" data-v="receitas" data-k="r">' + ic('book', 'sm') + ' Receitas</button></div></section>';
+    h += '<div class="btnrow"><button type="button" class="btn sm" data-a="gocons">' + ic('cons', 'sm') + ' Consolidado</button><button type="button" class="btn sm" data-a="hgo" data-t="tab" data-v="receitas" data-k="r">' + ic('book', 'sm') + ' Receitas</button><button type="button" class="btn sm" data-a="hgo" data-t="pantry">' + ic('home', 'sm') + ' Despensa</button></div></section>';
     h += '</div>';
     return h;
   }

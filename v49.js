@@ -168,7 +168,7 @@
   /* =====================================================================
      5) Tarefas: preparos de cada receita salva no calendário, numa semana com horários
      ===================================================================== */
-  const TK = () => { if (!D.tasks || typeof D.tasks !== 'object') D.tasks = {}; const t = D.tasks; ['mv', 'done', 'fz', 'mt'].forEach(k => { if (!t[k] || typeof t[k] !== 'object') t[k] = {}; }); return t; };
+  const TK = () => { if (!D.tasks || typeof D.tasks !== 'object') D.tasks = {}; const t = D.tasks; ['mv', 'done', 'fz', 'nofz', 'mt', 'del'].forEach(k => { if (!t[k] || typeof t[k] !== 'object') t[k] = {}; }); return t; };
   const HOUR0 = 5, HOUR1 = 24;
   const hm = m => { m = Math.round(m); const d = Math.floor(m / 1440); m -= d * 1440; return pad(Math.floor(m / 60)) + ':' + pad(m % 60); };
   const durL = m => { m = Math.round(m); if (m < 60) return m + ' min'; const h = Math.floor(m / 60), r = m % 60; return h + ' h' + (r ? ' ' + r + ' min' : ''); };
@@ -228,7 +228,7 @@
     Object.keys(D.cal).forEach(d => {
       if (d < from || d > to) return;
       D.cal[d].forEach((e, i) => {
-        if (!e || e.id === '_s') return; const r = R(e.id); if (!r || r.alim || r.quick || r.dyn) return;
+        if (!e || e.id === '_s' || e.sob || e.sb49 || e.mp49) return; const r = R(e.id); if (!r || r.alim || r.quick || r.dyn) return;
         const ek = ekOf(e, d, i), mT = mealTime(e.k, d), end = abs(d, mT), nm = (typeof entryName === 'function' ? entryName(e, r) : r.title);
         const fz = (T.fz[ek] || frozenOpt(e)) && !T.nofz[ek];
         let list;
@@ -250,6 +250,7 @@
           }
         }
         list.forEach((s, k) => {
+          if (T.del[ek + '|' + s.si]) return;
           const tk = ek + '|' + s.si, mv = T.mv[tk], st = mv ? abs(mv.d, mv.m) : s.auto;
           out.push({ tk, ek, d, i, e, r, nm, meal: mealName(e, d), mealK: e.k, mealEnd: end, k, n: list.length, nmS: s.nm, from: s.from, list: s.list, dur: s.dur, wait: s.wait, wt: s.wt, auto: s.auto, start: st, moved: !!mv, done: !!T.done[tk], fz: !!s.fz });
         });
@@ -340,6 +341,19 @@
     tk49nav(b) { const v = TV(); v.from = addDays(v.from, (+b.dataset.v) * (v.n >= 7 ? 7 : v.n)); rerender(); },
     tk49today() { const v = TV(); v.from = v.n >= 7 ? weekStart49(todayIso()) : todayIso(); rerender(); },
     tk49open(b) { setOv({ k: 'tk49', tk: b.dataset.tk }); },
+    tk49del() { const o = U.ov; if (o) setOv({ k: 'tk49del', tk: o.tk }); },
+    tk49delok(b) {
+      const o = U.ov, x = findTask(o.tk), T = TK(); if (!x) { U.ov = null; rerender(); return; }
+      const v = b.dataset.v;
+      if (v === 'prep') { T.del[x.tk] = 1; toast('Preparo apagado das Tarefas. A receita continua no calendário.'); }
+      else if (v === 'all') { allTasks().filter(y => y.ek === x.ek).forEach(y => { T.del[y.tk] = 1; }); toast('Preparos desta receita apagados das Tarefas.'); }
+      else {
+        const a = D.cal[x.d] || [], k = a.indexOf(x.e); if (k >= 0) a.splice(k, 1); if (!a.length) delete D.cal[x.d];
+        Object.keys(T).forEach(g => { const m = T[g]; if (m && typeof m === 'object') Object.keys(m).forEach(q => { if (q === x.ek || q.indexOf(x.ek + '|') === 0) delete m[q]; }); });
+        toast(x.nm + ' saiu do calendário (' + dlong(x.d) + ').');
+      }
+      save(); U.ov = null; rerender();
+    },
     tk49mt() { setOv({ k: 'tk49mt' }); },
     tk49set() {
       const o = U.ov, x = findTask(o.tk); if (!x) return;
@@ -411,8 +425,16 @@
         '<h3 class="ph3">Ingredientes</h3>' + (x.d < todayIso() ? '<p class="hint">Receita de um dia que já passou.</p>' : !mm ? '<p class="hint">Sem dados de ingredientes desta receita.</p>' : mm.miss.length ? '<p class="tk49m">Falta comprar (somando as receitas até ' + dlong(x.d) + '):</p><ul class="tk49ul">' + mm.miss.map(m => '<li>' + esc(m.n) + (m.q ? ' <b>' + esc(m.q) + '</b>' : '') + '</li>').join('') + '</ul>' : '<p class="tk49ok">Tem tudo em casa, pela Despensa e pelo que você marcou como “Tenho”.</p>') +
         '<div class="btnrow"><button type="button" class="btn sm" data-a="tk49shop">' + ic('cart', 'sm') + ' Lista de compras</button></div>' +
         '<h3 class="ph3">' + ic('snowflake', 'sm') + ' Congelar</h3>' + (fzOk ? (x.fz ? '<p>Esta receita está marcada para <b>congelar</b>: prepara antes, guarda no freezer, passa para a geladeira na véspera e aquece no dia.</p><div class="btnrow"><button type="button" class="btn" data-a="tk49fz" data-v="0">Não congelar</button></div>' : '<div class="btnrow"><button type="button" class="btn" data-a="tk49fz" data-v="1">Congelar (preparar hoje)</button></div>') + (z ? '<p class="hint">' + esc(z.f) + '</p>' : '') : '<p class="hint">' + esc(z ? z.f : 'Esta receita não congela bem.') + '</p>') +
-        '<div class="btnrow tk49foot"><button type="button" class="btn pri" data-a="tk49rec">' + ic('book', 'sm') + ' Abrir e alterar a receita</button>' + (x.moved ? '<button type="button" class="btn" data-a="tk49allauto">Todos os preparos desta receita no automático</button>' : '') + '</div>' +
+        '<div class="btnrow tk49foot"><button type="button" class="btn pri" data-a="tk49rec">' + ic('book', 'sm') + ' Abrir e alterar a receita</button><button type="button" class="btn danger" data-a="tk49del">' + ic('trash', 'sm') + ' Excluir preparo</button>' + (x.moved ? '<button type="button" class="btn" data-a="tk49allauto">Todos os preparos desta receita no automático</button>' : '') + '</div>' +
         '<p class="hint">Na receita, mude o que quiser e toque em <b>Salvar receita</b> no fim: o item do calendário é atualizado e você volta para Tarefas.</p>');
+    }
+    if (o && o.k === 'tk49del') {
+      const x = findTask(o.tk); if (!x) return sheet('Excluir preparo', '<p class="empty">Este preparo não existe mais.</p>', true);
+      return sheet('Excluir preparo', '<p><b>' + esc(x.nm) + '</b> · ' + esc(x.nmS) + '<br><small>' + esc(x.meal) + ', ' + dlong(x.d) + '</small></p>' +
+        '<div class="stack"><button type="button" class="rrow" data-a="tk49delok" data-v="prep"><span class="rt">Apagar só este preparo</span><span class="rs">A receita continua no calendário (e na lista de compras); só este bloco sai das Tarefas.' + (x.n > 1 ? ' Os outros ' + (x.n - 1) + ' preparos desta receita ficam.' : '') + '</span></button>' +
+        (x.n > 1 ? '<button type="button" class="rrow" data-a="tk49delok" data-v="all"><span class="rt">Apagar todos os preparos desta receita</span><span class="rs">A receita continua no calendário; nenhum preparo dela aparece em Tarefas.</span></button>' : '') +
+        '<button type="button" class="rrow" data-a="tk49delok" data-v="rec"><span class="rt" style="color:var(--danger,#c0392b)">Apagar a receita toda</span><span class="rs">Tira a receita do calendário (' + esc(x.meal) + ', ' + dlong(x.d) + '), da lista de compras e das Tarefas.</span></button></div>' +
+        '<div class="btnrow"><button type="button" class="btn" data-a="tk49open" data-tk="' + esc(x.tk) + '">Voltar</button></div>');
     }
     if (o && o.k === 'tk49mt') {
       const ks = []; MEALS.forEach(k => ks.push(k)); try { (window.mealsFor ? mealsFor(todayIso()) : []).forEach(m => { if (ks.indexOf(m.id) < 0) ks.push(m.id); }); } catch (e) {}

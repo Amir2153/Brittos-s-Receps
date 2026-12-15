@@ -165,7 +165,7 @@
         return '<div class="dit dit45"><div class="dit1"><button type="button" class="rlink" data-a="openE" data-k="' + esc(m.id) + '" data-id="' + esc(x.id) + '"' + (x.e && x.e.v ? ' data-v="' + esc(x.e.v) + '"' : '') + '>' + esc(x.e ? entryName(x.e, x.r) : x.r.title) + (x.e && x.e.who && x.e.who.length < (D.people || []).length ? ' <small class="pwho">só ' + esc(D.people.filter(q => x.e.who.indexOf(q.id) >= 0).map(q => q.name.split(' ')[0]).join(', ')) + '</small>' : '') + '</button>' +
           '<span class="xbtns"><button type="button" class="iconb sm" data-a="xswap"' + ib + ' aria-label="Trocar" title="Trocar">' + ic('swap', 'sm') + '</button><button type="button" class="iconb sm" data-a="xdel"' + ib + ' aria-label="Excluir" title="Excluir">' + ic('trash', 'sm') + '</button></span></div>' +
           '<div class="dit2"><div class="dim sm">' + macroCells(x.n, p) + '</div><span class="dik">' + nf0.format(x.n.kcal) + '</span><label class="dgin"><input type="number" inputmode="decimal" min="0" max="5000" step="5" placeholder="' + (gp || 0) + '" value="' + (x.g || '') + '" data-i="dg"' + ib + ' aria-label="Gramas de ' + esc(x.r.title) + ' que ' + esc(p.name) + ' comeu"><span>g</span></label></div>' +
-          (x.planned && !x.g ? '<small class="dpl">planejado' + (gp ? ': ' + gp + ' g para ' + esc(p.name) + (x.e && x.e.sob ? ' (sobra do lote)' : '') : '') + '</small>' : '') + '</div>';
+          (x.planned && !x.g ? '<small class="dpl">planejado' + (gp ? ': ' + gp + ' g para ' + esc(p.name) + (x.e && x.e.sob ? (x.e.sob.lid ? ' (sobra do lote)' : ' (sobra)') : '') : '') + '</small>' : '') + '</div>';
       }).join('');
       h += '</section>';
     });

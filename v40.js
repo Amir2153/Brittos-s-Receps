@@ -389,7 +389,7 @@
 
     /* atalhos e receitas */
     const sc = (p, i, l) => '<button type="button" class="hs" data-a="hgo" data-t="page" data-p="' + p + '">' + ic(i) + '<span>' + l + '</span></button>';
-    h += '<div class="hsg">' + sc('compras', 'cart', 'Lista de compras') + sc('conversor', 'ruler', 'Conversões de medidas') + sc('notas', 'note', 'Notas e substituições') + '</div>';
+    h += '<div class="hsg">' + sc('compras', 'cart', 'Lista de compras') + '<button type="button" class="hs" data-a="hgo" data-t="pantry">' + ic('home') + '<span>Despensa</span></button>' + sc('conversor', 'ruler', 'Conversões de medidas') + sc('notas', 'note', 'Notas e substituições') + '</div>';
     const chipR = ids => ids.map(R).filter(Boolean).slice(0, 10).map(r => '<button type="button" class="chip" data-a="open" data-id="' + r.id + '">' + esc(r.title) + '</button>').join('');
     if (D.fav.length) h += '<section><h2 class="dh2">Favoritos</h2><div class="hscroll">' + chipR(D.fav) + '</div></section>';
     h += '<button type="button" class="btn hwide" data-a="hgo" data-t="page" data-p="config">' + ic('gear', 'sm') + ' Configurações do aplicativo</button>';
