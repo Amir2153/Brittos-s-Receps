@@ -836,11 +836,15 @@
   const allBtn = ks => ks.length ? '<button type="button" class="chip shall' + (ks.every(k => D.shop.done[k]) ? ' on' : '') + '" data-a="shall" data-ks="' + esc(JSON.stringify(ks)) + '">' + ic('check', 'sm') + ' Marcar todos</button>' : '';
   ACT.shall = function (b) { let ks = []; try { ks = JSON.parse(b.dataset.ks); } catch (e) {} const on = !ks.every(k => D.shop.done[k]); ks.forEach(k => { if (on) D.shop.done[k] = 1; else delete D.shop.done[k]; }); save(); rerender(); };
   function gather(from, days) {
-    const base = famBase(), agg = {}, loose = [], simple = {}, per = [];
+    const base = famBase(), agg = {}, loose = [], simple = {}, per = [], BAD = []; /* 4.9.2: um item com problema não derruba a lista */
     for (let i = 0; i < days; i++) {
       const d = addDays(from, i);
-      dayEnts(d).forEach(e => {
-        if (e.sob || e.sb49) return; /* 4.9.1: sobra já está pronta, não se compra de novo */
+      let ents = []; try { ents = dayEnts(d) || []; } catch (er) { BAD.push({ d, n: 'dia ' + d, m: String(er && er.message || er) }); ents = calOf(d); }
+      ents.forEach(e => { try { gatherOne(e, d); } catch (er) { BAD.push({ d, n: (e && (e.vt || e.nm || e.id)) || '?', m: String(er && er.message || er) }); } });
+    }
+    return { agg, loose, simple, per, bad: BAD };
+    function gatherOne(e, d) {
+        if (!e || e.sob || e.sb49) return; /* 4.9.1: sobra já está pronta, não se compra de novo */
         if (e.id === '_s') { const k = e.nm || e.s; simple[k] = (simple[k] || 0) + 1; return; }
         const r = R(e.id); if (!r) return;
         const vis = visOf(e, d), f = (base + vis) / base * (e.who && !e.o ? whoFrac(e.who).f : 1), rows = rowsFor(e), nm = entryName(e, r);
@@ -858,9 +862,7 @@
           if (!agg[k]) agg[k] = { k, key: keyOf(disp), n: cap(disp), u: p.u, v: 0, from: [] };
           agg[k].v += p.v * f; const fl = r.family || r.title; if (agg[k].from.indexOf(fl) < 0) agg[k].from.push(fl);
         });
-      });
     }
-    return { agg, loose, simple, per };
   }
 
   /* ---- preços: precos.csv do site (GitHub) + arquivo enviado no app ---- */
@@ -970,7 +972,7 @@
       return Object.assign({}, a, { have, est: stk.est && !(stk.an && !stk.bl.length && !stk.used), falta, fut, faltaAll, of, b1, b2: b2 && (!b1 || b2.o !== b1.o || b2.n !== b1.n) ? b2 : null });
     }).sort((x, y) => x.n.localeCompare(y.n, 'pt-BR'));
     let lastDay = ''; Object.keys(D.cal).forEach(d => { if (d >= t && d <= addDays(t, 59) && D.cal[d].length && d > lastDay) lastDay = d; });
-    return { n: G.per.length + Object.keys(G.simple).length, items, loose: G.loose, simple: G.simple, per: G.per, P, lastDay };
+    window.__shopBad = G.bad || []; return { n: G.per.length + Object.keys(G.simple).length, items, loose: G.loose, simple: G.simple, per: G.per, P, lastDay, bad: G.bad || [] };
   }
   function SD45() { const W = window.V45S ? V45S.range() : null; return W ? shopData(W.days, W.start) : shopData(PD().cfg.shop || 7); }
   window.SD45 = SD45;
@@ -1044,7 +1046,8 @@
     a = { k, key, u, n: cap(b ? b.n : key), v: 0, fut: 0, from: [] }; a.have = stockOf(a).v; return a;
   }
   function pantryList() {
-    const S30 = shopData(30), seen = [], out = [], H = PD().have || {};
+    let S30; try { S30 = shopData(30); } catch (e) { window.__pantryErr = String(e && e.stack || e); S30 = { items: [] }; } /* 4.9.2: a Despensa abre mesmo se a lista falhar */
+    const seen = [], out = [], H = PD().have || {};
     S30.items.forEach(a => { if (a.have > 0 || (H[a.k] && H[a.k].v > 0)) { out.push(a); seen.push(a.key); } });
     (PD().buys || []).forEach(b => { if (seen.some(k => kMatch(b.key, k))) return; const a = { k: b.key + '|' + b.u, key: b.key, u: b.u, n: cap(b.n), v: 0, from: [] }; seen.push(a.key); const st = stockOf(a); if (st.v > 0) { a.have = st.v; a.est = true; out.push(a); } });
     Object.keys(H).forEach(k => { const i = k.lastIndexOf('|'), key = k.slice(0, i); if (!(H[k].v > 0) || seen.some(x => kMatch(key, x))) return; seen.push(key); const a = { k, key, u: k.slice(i + 1), n: cap(H[k].n || key), v: 0, from: [], own: 1 }; a.have = stockOf(a).v; if (a.have > 0) out.push(a); });
@@ -1062,6 +1065,7 @@
         '<div class="shq"><b>' + esc(qfmt(a.have, a.u)) + '</b>' + (a.est ? '<small class="hint">estimado</small>' : '') + '<button type="button" class="chip" data-a="shave" data-k="' + esc(a.k) + '">Ajustar</button>' + (a.own ? '<button type="button" class="iconb sm" data-a="pndel" data-k="' + esc(a.k) + '" aria-label="Tirar ' + esc(a.n) + ' da Despensa">' + ic('trash', 'sm') + '</button>' : '') + '</div></div>'; }).join('') + '</div>' +
       '<p class="hint">Estimado = o que você disse que tinha + compras − o que as receitas do calendário usaram desde então. Pesou e deu diferente? Toque em Ajustar.</p>';
   }
+  window.PLAN_PANTRY = () => pantryHTML();
   function pantryAddHTML() {
     const nm = []; try { shopData(30).items.forEach(a => { if (nm.indexOf(a.n) < 0) nm.push(a.n); }); } catch (e) {}
     (PD().buys || []).forEach(b => { const n = cap(b.n || b.key); if (nm.indexOf(n) < 0) nm.push(n); });
