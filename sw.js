@@ -4,15 +4,13 @@
      Quando este arquivo muda (versão nova, CACHE abaixo), tudo é baixado de novo e o app recarrega sozinho.
    - precos.csv e recipes.json: tenta a internet primeiro (até 3 s) para os preços virem frescos.
    Receita nova = subir recipe-NOME.js e o recipes.json atualizado e subir o número do CACHE. */
-const CACHE = 'receitas-v39';
-const CORE = ['./', 'index.html', 'recipes.json', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'cats.js', 'plan.js', 'plan-meta.js', 'v40.js', 'diario.js', 'v41.js', 'v42.js', 'v43.js', 'v45.js', 'v45p.js', 'v45r.js', 'v45s.js', 'v45l.js', 'v46.js', 'v47.js', 'v48.js', 'v481.js', 'v482.js', 'v49.js', 'v491.js', 'v492.js', 'v493.js'];
+const CACHE = 'receitas-5.0';
+const CORE = ['./', 'index.html', 'app.js?v=5.0', 'app.css?v=5.0', 'receitas.js?v=5.0', 'recipes.json?v=5.0', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
     const c = await caches.open(CACHE);
     await c.addAll(CORE.map(u => new Request(u, { cache: 'reload' })));
-    const list = await (await fetch('recipes.json', { cache: 'reload' })).json();
-    await c.addAll(list.map(n => new Request('recipe-' + n + '.js', { cache: 'reload' })));
     await self.skipWaiting();
   })());
 });
