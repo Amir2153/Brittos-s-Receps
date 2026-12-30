@@ -20,7 +20,7 @@ Atualizado em 30/12/2026. Versão atual: **6.8.1** (30/12/2026).
 - [ ] Conferir a 6.8.1 nos celulares, no endereço novo, e testar a sincronização entre eles.
 
 ## Fila da próxima versão
-Vazia. Só executar quando o dono mandar.
+Fica em `mudanças.md`. Só executar quando o dono mandar.
 
 Ideia ainda não aprovada: botão "Salvar como meu padrão".
 

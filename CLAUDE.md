@@ -39,8 +39,9 @@ python -m http.server 8000
 Abra http://localhost:8000. Abrir o `index.html` com dois cliques não funciona: o app precisa de um servidor.
 
 ## Regras
-1. **Nenhuma versão nova sem comando explícito do dono**, nem para corrigir erro. Pedidos vão para a fila do `STATUS.md` e são confirmados. Pode sugerir que está na hora.
-2. Não enviar nada ao GitHub sem ele pedir.
+1. **Nenhuma versão nova sem comando explícito do dono**, nem para corrigir erro. Pode sugerir que está na hora.
+   **Mudanças e publicação:** anotar cada pedido em `mudanças.md`, sem construir, e informar a contagem. Quando o dono do app mandar subir a atualização, fazer tudo sem perguntar de novo: construir, testar, corrigir os erros, enviar ao GitHub, conferir no ar e corrigir o que falhar. Se um erro não tiver correção ou houver risco de perder dados, não publicar e avisar. No fim, listar na conversa as mudanças que subiram, tirá-las de `mudanças.md` e registrá-las no `STATUS.md`.
+2. Não enviar nada ao GitHub sem ele pedir. Mandar subir a atualização já é o pedido.
 3. Não pôr no repositório dados pessoais ou de saúde da família, nem o código da família. O código do app não cita nomes: usa as pessoas cadastradas no aparelho.
 4. Dado novo a sincronizar usa chave começando com `receitas.` ou fica dentro de `D`. As versões novas devem manter os dados já salvos.
 5. Um cartão por prato: receitas parecidas viram variações do mesmo cartão.
