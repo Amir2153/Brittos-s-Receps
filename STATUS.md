@@ -11,11 +11,13 @@ Atualizado em 30/12/2026. Versão atual: **6.8.1** (30/12/2026).
   - **6.5:** Despensa por tipo, com pacotes e validade.
 - Repositório `Amir2153/Pilares` ligado ao projeto no Claude, para os chats novos (30/12/2026).
 - `CLAUDE.md` e `STATUS.md` criados (30/12/2026).
+- Pasta do PC ligada ao Git (30/12/2026).
+- Fonte guardada no repositório privado `Pilares-Familiares` (30/12/2026).
+- App aberto no endereço novo, com os dados no lugar, e app instalado trocado (30/12/2026).
 
 ## Falta
 - [ ] Subir a pasta `fotos` (25 arquivos) para o GitHub. Sem ela, as fotos das receitas não aparecem no app publicado. Ela está no zip da 6.8.1.
-- [ ] Enviar a fonte ao repositório privado `Pilares-fonte`.
-- [ ] Revisar a 6.8 no celular. A sincronização com o Firebase real também não foi testada nessa versão.
+- [ ] Conferir a 6.8.1 nos celulares, no endereço novo, e testar a sincronização entre eles.
 
 ## Fila da próxima versão
 Vazia. Só executar quando o dono mandar.

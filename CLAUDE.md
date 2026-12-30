@@ -24,7 +24,7 @@ Nos arquivos do projeto no Claude (nuvem), em `/mnt/project-files/app/`:
   - `fotos/`: fotos das receitas.
 - `v6.8.1/`: a versão pronta para publicar, **gerada**. Nunca editar `app.js`, `receitas.js` ou `app.css` à mão.
 
-Este repositório guarda só o app pronto. A fonte fica também no repositório privado `Pilares-fonte`.
+Este repositório guarda só o app pronto. A fonte fica também no repositório privado `Pilares-Familiares`.
 
 ## Como rodar
 Dentro de uma cópia da pasta da fonte:
