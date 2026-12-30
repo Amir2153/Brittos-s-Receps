@@ -13,6 +13,7 @@ Atualizado em 30/12/2026. Versão atual: **6.8.1** (30/12/2026).
 - `CLAUDE.md` e `STATUS.md` criados (30/12/2026).
 - Pasta do PC ligada ao Git (30/12/2026).
 - Fonte guardada no repositório privado `Pilares-Familiares` (30/12/2026).
+- Projeto independente do PC: montagem e acesso de envio conferidos pela nuvem (30/12/2026).
 - App aberto no endereço novo, com os dados no lugar, e app instalado trocado (30/12/2026).
 
 ## Falta

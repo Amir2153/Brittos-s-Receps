@@ -16,6 +16,8 @@ App de receitas e alimentação da família, usado no celular e no PC. O reposit
 - Node.js só para montar a versão publicada (`build.mjs`, com `terser` e `csso`).
 
 ## Onde está cada coisa
+**O PC não é necessário:** dá para editar, montar, testar e publicar só pela nuvem. A pasta do PC é uma cópia opcional deste repositório; antes de usá-la, rodar `git pull`.
+
 Nos arquivos do projeto no Claude (nuvem), em `/mnt/project-files/app/`:
 - `v5.0-fonte/`: a **fonte**, única pasta que se edita. O nome é antigo, mas o conteúdo é o da versão mais recente.
   - `index.html`: base do app, estilos e número da versão (`VERSION`).
@@ -24,10 +26,10 @@ Nos arquivos do projeto no Claude (nuvem), em `/mnt/project-files/app/`:
   - `fotos/`: fotos das receitas.
 - `v6.8.1/`: a versão pronta para publicar, **gerada**. Nunca editar `app.js`, `receitas.js` ou `app.css` à mão.
 
-Este repositório guarda só o app pronto. A fonte fica também no repositório privado `Pilares-Familiares`.
+Este repositório guarda só o app pronto. A fonte fica também no repositório privado `Pilares-Familiares`; a cada versão, atualizar os dois lugares.
 
 ## Como rodar
-Dentro de uma cópia da pasta da fonte:
+Na nuvem ou no PC, dentro de uma cópia da pasta da fonte:
 
 ```
 npm i --no-save terser@5 csso@5
