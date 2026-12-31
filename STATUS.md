@@ -18,7 +18,7 @@ Atualizado em 31/12/2026. Versão atual: **6.8.1** (30/12/2026).
 - App aberto no endereço novo, com os dados no lugar, e app instalado trocado (30/12/2026).
 
 ## Falta
-- [ ] Subir a pasta `fotos` (25 arquivos) para o GitHub. Sem ela, as fotos das receitas não aparecem no app publicado. Ela está no zip da 6.8.1.
+Nada pendente.
 
 ## Fila da próxima versão
 Fica em `mudanças.md`. Só executar quando o dono mandar.
@@ -27,10 +27,10 @@ Ideia ainda não aprovada: botão "Salvar como meu padrão".
 
 ## Decisões em aberto
 - A nota de compra também deve marcar os itens como comprados? Hoje ela só atualiza preços.
-- As fotos de Cachorro-quente e Macarrão vieram de outros sites. Podem ficar em um app público?
 - Confirmar as medidas estimadas do Cachorro-quente e do Macarrão.
 
 ## Decidido
+- 31/12/2026: o app no ar fica sem as 25 fotos, que são de outros sites. Ao publicar, não enviar a pasta `fotos`.
 - 30/12/2026: a fonte fica em um repositório privado; nada pessoal no repositório público.
 - 28/12/2026: a nota de compra só atualiza preços; quem fecha a compra é a família.
 - 28/12/2026: o app tem três versões de visual, com os mesmos dados. Cada aparelho escolhe a sua.
