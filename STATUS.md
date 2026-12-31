@@ -1,6 +1,6 @@
 # Andamento do Pilares
 
-Atualizado em 30/12/2026. Versão atual: **6.8.1** (30/12/2026).
+Atualizado em 31/12/2026. Versão atual: **6.8.1** (30/12/2026).
 
 ## Pronto
 - Últimas entregas:
@@ -14,11 +14,11 @@ Atualizado em 30/12/2026. Versão atual: **6.8.1** (30/12/2026).
 - Pasta do PC ligada ao Git (30/12/2026).
 - Fonte guardada no repositório privado `Pilares-Familiares` (30/12/2026).
 - Projeto independente do PC: montagem e acesso de envio conferidos pela nuvem (30/12/2026).
+- 6.8.1 conferida nos celulares, no endereço novo, pelo dono (31/12/2026).
 - App aberto no endereço novo, com os dados no lugar, e app instalado trocado (30/12/2026).
 
 ## Falta
 - [ ] Subir a pasta `fotos` (25 arquivos) para o GitHub. Sem ela, as fotos das receitas não aparecem no app publicado. Ela está no zip da 6.8.1.
-- [ ] Conferir a 6.8.1 nos celulares, no endereço novo, e testar a sincronização entre eles.
 
 ## Fila da próxima versão
 Fica em `mudanças.md`. Só executar quando o dono mandar.
