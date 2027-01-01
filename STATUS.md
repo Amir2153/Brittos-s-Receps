@@ -1,11 +1,12 @@
 # Andamento do Pilares
 
-Atualizado em 01/01/2027. Versão atual: **6.8.3** (01/01/2027).
+Atualizado em 01/01/2027. Versão atual: **6.8.4** (01/01/2027).
 
 Mudanças do aplicativo desde a 6.8.3, para chegar à 6.9: **0 de 10**.
 
 ## Pronto
 - Últimas entregas:
+  - **6.8.4:** variação Pão de preguiçoso no cartão Pão, sem sova, para assar hoje ou amanhã (só receita).
   - **6.8.3:** variação Fina sem fermento no cartão Pizza (só receita).
   - **6.8.2:** cartão Lasanha com 9 variações (bolonhesa, ao sugo, molho branco e vermelho, frango, presunto e queijo, quatro queijos, ricota e espinafre, legumes e berinjela). A Lasanha de berinjela, que era cartão separado, virou variação; o que estava salvo continua valendo.
   - **6.8.1:** nomes e observações pessoais fora do código; dados dos aparelhos mantidos.
@@ -31,7 +32,7 @@ Ideia ainda não aprovada: botão "Salvar como meu padrão".
 
 ## Decisões em aberto
 - A nota de compra também deve marcar os itens como comprados? Hoje ela só atualiza preços.
-- Confirmar as medidas estimadas do Cachorro-quente, do Macarrão, da Lasanha e da Pizza fina sem fermento.
+- Confirmar as medidas estimadas do Cachorro-quente, do Macarrão, da Lasanha, da Pizza fina sem fermento e do Pão de preguiçoso.
 
 ## Decidido
 - 01/01/2027: só receita muda o último número da versão; a 6.9 vem quando somarem 10 mudanças do aplicativo.
