@@ -4,8 +4,8 @@
      Quando este arquivo muda (versão nova, CACHE abaixo), tudo é baixado de novo e o app recarrega sozinho.
    - precos.csv e recipes.json: tenta a internet primeiro (até 3 s) para os preços virem frescos.
    Receita nova = subir recipe-NOME.js e o recipes.json atualizado e subir o número do CACHE. */
-const CACHE = 'receitas-6.8.2';
-const CORE = ['./', 'index.html', 'app.js?v=6.8.2', 'app.css?v=6.8.2', 'receitas.js?v=6.8.2', 'recipes.json?v=6.8.2', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
+const CACHE = 'receitas-6.8.3';
+const CORE = ['./', 'index.html', 'app.js?v=6.8.3', 'app.css?v=6.8.3', 'receitas.js?v=6.8.3', 'recipes.json?v=6.8.3', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil((async () => {
