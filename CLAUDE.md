@@ -24,7 +24,7 @@ Nos arquivos do projeto no Claude (nuvem), em `/mnt/project-files/app/`:
   - `v40.js` a `v68.js`, `plan.js`, `diario.js` e `cats.js`: funções. A ordem dos `<script src>` no `index.html` importa.
   - `recipe-*.js`: receitas, na ordem de `recipes.json`.
   - `fotos/`: fotos das receitas.
-- `v6.8.1/`: a versão pronta para publicar, **gerada**. Nunca editar `app.js`, `receitas.js` ou `app.css` à mão.
+- `v6.8.2/`: a versão pronta para publicar, **gerada**. Nunca editar `app.js`, `receitas.js` ou `app.css` à mão.
 
 Este repositório guarda só o app pronto. A fonte fica também no repositório privado `Pilares-Familiares`; a cada versão, atualizar os dois lugares.
 

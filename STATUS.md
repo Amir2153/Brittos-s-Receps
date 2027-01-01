@@ -1,9 +1,10 @@
 # Andamento do Pilares
 
-Atualizado em 31/12/2026. Versão atual: **6.8.1** (30/12/2026).
+Atualizado em 01/01/2027. Versão atual: **6.8.2** (01/01/2027).
 
 ## Pronto
 - Últimas entregas:
+  - **6.8.2:** cartão Lasanha com 9 variações (bolonhesa, ao sugo, molho branco e vermelho, frango, presunto e queijo, quatro queijos, ricota e espinafre, legumes e berinjela). A Lasanha de berinjela, que era cartão separado, virou variação; o que estava salvo continua valendo.
   - **6.8.1:** nomes e observações pessoais fora do código; dados dos aparelhos mantidos.
   - **6.8:** três versões de visual, Compras refeito e nota única que atualiza os preços.
   - **6.7:** lista de compras mais clara, molho de tomate, tipos de massa e campos de exercício.
@@ -27,7 +28,7 @@ Ideia ainda não aprovada: botão "Salvar como meu padrão".
 
 ## Decisões em aberto
 - A nota de compra também deve marcar os itens como comprados? Hoje ela só atualiza preços.
-- Confirmar as medidas estimadas do Cachorro-quente e do Macarrão.
+- Confirmar as medidas estimadas do Cachorro-quente, do Macarrão e da Lasanha.
 
 ## Decidido
 - 31/12/2026: o app no ar fica sem as 25 fotos, que são de outros sites. Ao publicar, não enviar a pasta `fotos`.
